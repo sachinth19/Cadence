@@ -202,6 +202,67 @@ struct PlaylistView: View {
     }
 }
 
+// MARK: - Folder
+
+struct FolderView: View {
+    let folder: MusicFolder
+    let search: String
+    @Environment(Library.self) private var library
+    @Environment(\.palette) private var pal
+    @State private var rescanning = false
+
+    var body: some View {
+        let all = library.tracks(in: folder)
+        VStack(spacing: 0) {
+            HStack(alignment: .center, spacing: 16) {
+                VStack(alignment: .leading, spacing: 4) {
+                    let total = formatTime(all.reduce(0) { $0 + $1.duration })
+                    if pal.isRetro {
+                        Text(folder.name).font(Retro.handwriting(30)).foregroundStyle(Retro.cream)
+                        Text("\(all.count) SONGS · \(total)")
+                            .font(Retro.lcd(11)).glow(Retro.lcdGreen.opacity(0.8), radius: 2)
+                    } else {
+                        Text((pal.isTerminal ? "> " : "") + folder.name).headingStyle(pal)
+                        Text("\(all.count) songs · \(total)").font(.caption).foregroundStyle(pal.secondaryText)
+                    }
+                    Text(folder.path)
+                        .font(.caption2)
+                        .foregroundStyle(pal.secondaryText)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                        .textSelection(.enabled)
+                }
+                Spacer()
+                Button {
+                    rescanning = true
+                    Task {
+                        await library.rescan(folder)
+                        rescanning = false
+                    }
+                } label: {
+                    Label(pal.isRetro ? "RESCAN" : "Rescan", systemImage: "arrow.clockwise")
+                }
+                .buttonStyle(AdaptiveKeyStyle())
+                .disabled(rescanning)
+                .help("Add new songs from this folder and drop ones that were deleted")
+                PlayShuffleButtons(tracks: all)
+            }
+            .padding(20)
+
+            if all.isEmpty {
+                ContentUnavailableView(
+                    "No Songs Here",
+                    systemImage: "folder",
+                    description: Text("This folder has no audio files yet. Add some, then click Rescan.")
+                )
+            } else {
+                TrackTable(tracks: all.matching(search), defaultSort: [])
+            }
+        }
+        .navigationTitle(folder.name)
+    }
+}
+
 struct PlayShuffleButtons: View {
     let tracks: [Track]
     @Environment(Player.self) private var player

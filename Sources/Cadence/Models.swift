@@ -17,6 +17,19 @@ struct Playlist: Identifiable, Codable, Hashable {
     var trackIDs: [UUID] = []
 }
 
+/// A folder the user imported. Its songs are every library track stored inside it.
+struct MusicFolder: Identifiable, Codable, Hashable {
+    var id: UUID = UUID()
+    var url: URL
+
+    var name: String { url.lastPathComponent }
+    var path: String { url.standardizedFileURL.path }
+
+    func contains(_ track: Track) -> Bool {
+        track.url.standardizedFileURL.path.hasPrefix(path + "/")
+    }
+}
+
 struct Album: Identifiable, Hashable {
     var id: String { name }
     let name: String
@@ -45,6 +58,7 @@ enum SidebarItem: Hashable {
     case songs
     case albums
     case playlist(UUID)
+    case folder(UUID)
 }
 
 enum AppPaths {

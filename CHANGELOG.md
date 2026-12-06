@@ -3,6 +3,12 @@
 All notable changes to this project are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.9.0] - 2026-12-07
+
+### Added
+- Folders: every imported folder appears under Folders in the sidebar. Select one to browse and play only its songs.
+- Add Folder (⇧⌘O), plus Rescan to pick up new files and drop deleted ones.
+
 ## [0.8.1] - 2026-12-07
 
 ### Added

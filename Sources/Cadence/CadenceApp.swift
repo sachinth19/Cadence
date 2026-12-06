@@ -121,6 +121,8 @@ struct CadenceCommands: Commands {
                 .keyboardShortcut("n")
             Button("Import Music…") { library.presentImportPanel() }
                 .keyboardShortcut("o")
+            Button("Add Folder…") { library.presentAddFolderPanel() }
+                .keyboardShortcut("o", modifiers: [.command, .shift])
         }
 
         CommandMenu("Controls") {

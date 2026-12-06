@@ -1,4 +1,5 @@
 import SwiftUI
+import AppKit
 
 struct ContentView: View {
     @Environment(Library.self) private var library
@@ -14,7 +15,7 @@ struct ContentView: View {
             if pal.isRetro { RetroConsole() }
             NavigationSplitView {
                 Sidebar()
-                    .navigationSplitViewColumnWidth(min: 180, ideal: 210)
+                    .navigationSplitViewColumnWidth(min: 210, ideal: 230)
             } detail: {
                 VStack(spacing: 0) {
                     detail
@@ -103,12 +104,20 @@ struct ContentView: View {
             } else {
                 ContentUnavailableView("Playlist Not Found", systemImage: "music.note.list")
             }
+        case .folder(let id):
+            if let folder = library.folder(id) {
+                FolderView(folder: folder, search: search)
+                    .id(id)
+            } else {
+                ContentUnavailableView("Folder Not Found", systemImage: "folder")
+            }
         }
     }
 }
 
 struct Sidebar: View {
     @Environment(Library.self) private var library
+    @Environment(Player.self) private var player
     @Environment(UIState.self) private var ui
     @Environment(\.palette) private var pal
 
@@ -137,16 +146,49 @@ struct Sidebar: View {
             } header: {
                 sectionHeader(pal.isRetro ? "MIXTAPES" : "Playlists")
             }
+            Section {
+                ForEach(library.folders) { folder in
+                    Label(folder.name, systemImage: "folder")
+                        .tag(SidebarItem.folder(folder.id))
+                        .help(folder.path)
+                        .contextMenu {
+                            Button("Play") { player.play(library.tracks(in: folder)) }
+                            Button("Shuffle") { player.playShuffled(library.tracks(in: folder)) }
+                            Divider()
+                            Button("Rescan Folder") { Task { await library.rescan(folder) } }
+                            Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([folder.url]) }
+                            Divider()
+                            Button("Remove Folder") { removeFolder(folder, removingSongs: false) }
+                            Button("Remove Folder and Its Songs", role: .destructive) {
+                                removeFolder(folder, removingSongs: true)
+                            }
+                        }
+                }
+            } header: {
+                sectionHeader(pal.isRetro ? "FOLDERS" : "Folders")
+            }
         }
         .listBackground(pal.sidebar)
         .safeAreaInset(edge: .bottom) {
-            Button { ui.newPlaylist(in: library) } label: {
-                Label(pal.isRetro ? "NEW MIXTAPE" : "New Playlist", systemImage: "plus")
+            HStack(spacing: 8) {
+                Button { ui.newPlaylist(in: library) } label: {
+                    Label(pal.isRetro ? "MIXTAPE" : "Playlist", systemImage: "plus")
+                }
+                .help("New playlist (⌘N)")
+                Button { library.presentAddFolderPanel() } label: {
+                    Label(pal.isRetro ? "FOLDER" : "Folder", systemImage: "folder.badge.plus")
+                }
+                .help("Add a music folder (⇧⌘O)")
             }
             .buttonStyle(AdaptiveKeyStyle())
             .padding(10)
             .frame(maxWidth: .infinity, alignment: .leading)
         }
+    }
+
+    private func removeFolder(_ folder: MusicFolder, removingSongs: Bool) {
+        if ui.selection == .folder(folder.id) { ui.selection = .songs }
+        library.removeFolder(folder.id, removingSongs: removingSongs)
     }
 
     @ViewBuilder

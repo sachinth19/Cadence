@@ -9,11 +9,13 @@ import UniformTypeIdentifiers
 final class Library {
     var tracks: [Track] = []
     var playlists: [Playlist] = []
+    var folders: [MusicFolder] = []
     var importStatus: String?
 
     private struct Snapshot: Codable {
         var tracks: [Track]
         var playlists: [Playlist]
+        var folders: [MusicFolder]?
     }
 
     init() { load() }
@@ -25,10 +27,11 @@ final class Library {
               let snap = try? JSONDecoder().decode(Snapshot.self, from: data) else { return }
         tracks = snap.tracks
         playlists = snap.playlists
+        folders = snap.folders ?? []
     }
 
     func save() {
-        let snap = Snapshot(tracks: tracks, playlists: playlists)
+        let snap = Snapshot(tracks: tracks, playlists: playlists, folders: folders)
         if let data = try? JSONEncoder().encode(snap) {
             try? data.write(to: AppPaths.libraryFile, options: .atomic)
         }
@@ -72,6 +75,18 @@ final class Library {
 
     // MARK: Import
 
+    func presentAddFolderPanel() {
+        let panel = NSOpenPanel()
+        panel.canChooseDirectories = true
+        panel.canChooseFiles = false
+        panel.allowsMultipleSelection = true
+        panel.prompt = "Add Folder"
+        panel.message = "Choose music folders. Each appears under Folders in the sidebar."
+        guard panel.runModal() == .OK else { return }
+        let urls = panel.urls
+        Task { await importFiles(from: urls) }
+    }
+
     func presentImportPanel() {
         let panel = NSOpenPanel()
         panel.canChooseDirectories = true
@@ -89,6 +104,7 @@ final class Library {
     /// all of them (new or already in the library), in folder order.
     @discardableResult
     func importFiles(from urls: [URL]) async -> [Track] {
+        rememberFolders(in: urls)
         importStatus = "Scanning…"
         let files = await Task.detached { MetadataReader.collectAudioFiles(in: urls) }.value
         let existing = Set(tracks.map { $0.url.standardizedFileURL.path })
@@ -112,6 +128,50 @@ final class Library {
             uniquingKeysWith: { first, _ in first }
         )
         return files.compactMap { byPath[$0.standardizedFileURL.path] }
+    }
+
+    // MARK: Folders
+
+    func folder(_ id: UUID) -> MusicFolder? { folders.first { $0.id == id } }
+
+    /// Songs inside `folder` (and its subfolders), in file-name order.
+    func tracks(in folder: MusicFolder) -> [Track] {
+        tracks
+            .filter { folder.contains($0) }
+            .sorted { $0.url.path.localizedStandardCompare($1.url.path) == .orderedAscending }
+    }
+
+    /// Picks up new files in the folder and drops songs whose files are gone.
+    func rescan(_ folder: MusicFolder) async {
+        let missing = Set(
+            tracks(in: folder)
+                .filter { !FileManager.default.fileExists(atPath: $0.url.path) }
+                .map(\.id)
+        )
+        if !missing.isEmpty { removeFromLibrary(missing) }
+        await importFiles(from: [folder.url])
+    }
+
+    /// Removes the folder from the sidebar. Its songs stay in the library unless `removingSongs`.
+    func removeFolder(_ id: UUID, removingSongs: Bool) {
+        guard let folder = folder(id) else { return }
+        folders.removeAll { $0.id == id }
+        if removingSongs {
+            removeFromLibrary(Set(tracks(in: folder).map(\.id)))
+        } else {
+            save()
+        }
+    }
+
+    private func rememberFolders(in urls: [URL]) {
+        let known = Set(folders.map(\.path))
+        for url in urls {
+            var isDir: ObjCBool = false
+            guard FileManager.default.fileExists(atPath: url.path, isDirectory: &isDir), isDir.boolValue else { continue }
+            let folder = MusicFolder(url: url.standardizedFileURL)
+            if !known.contains(folder.path) { folders.append(folder) }
+        }
+        folders.sort { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
     }
 
     func removeFromLibrary(_ ids: Set<UUID>) {
