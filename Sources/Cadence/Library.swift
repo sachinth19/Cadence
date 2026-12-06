@@ -85,7 +85,10 @@ final class Library {
         Task { await importFiles(from: urls) }
     }
 
-    func importFiles(from urls: [URL]) async {
+    /// Adds any new audio files under `urls` to the library and returns the tracks for
+    /// all of them (new or already in the library), in folder order.
+    @discardableResult
+    func importFiles(from urls: [URL]) async -> [Track] {
         importStatus = "Scanning…"
         let files = await Task.detached { MetadataReader.collectAudioFiles(in: urls) }.value
         let existing = Set(tracks.map { $0.url.standardizedFileURL.path })
@@ -103,6 +106,12 @@ final class Library {
         tracks.append(contentsOf: batch)
         importStatus = nil
         save()
+
+        let byPath = Dictionary(
+            tracks.map { ($0.url.standardizedFileURL.path, $0) },
+            uniquingKeysWith: { first, _ in first }
+        )
+        return files.compactMap { byPath[$0.standardizedFileURL.path] }
     }
 
     func removeFromLibrary(_ ids: Set<UUID>) {

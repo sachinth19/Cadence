@@ -3,6 +3,11 @@
 All notable changes to this project are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.8.1] - 2026-12-07
+
+### Added
+- Open audio files and folders from Finder: Open With, double-click, or drop on the Dock icon. Files are added to the library and start playing.
+
 ## [0.8.0] - 2026-12-06
 
 First public release.

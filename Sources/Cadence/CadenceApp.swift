@@ -1,8 +1,28 @@
 import SwiftUI
 import AppKit
 
+/// Receives files opened from Finder ("Open With", double-click, or dropped on the Dock icon).
+/// Files that arrive before the window is ready are held until a handler is set.
+final class AppDelegate: NSObject, NSApplicationDelegate {
+    private var handler: (([URL]) -> Void)?
+    private var pending: [URL] = []
+
+    func application(_ application: NSApplication, open urls: [URL]) {
+        if let handler { handler(urls) } else { pending.append(contentsOf: urls) }
+    }
+
+    func setOpenHandler(_ handler: @escaping ([URL]) -> Void) {
+        self.handler = handler
+        if !pending.isEmpty {
+            handler(pending)
+            pending.removeAll()
+        }
+    }
+}
+
 @main
 struct CadenceApp: App {
+    @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
     @State private var library = Library()
     @State private var equalizer: Equalizer
     @State private var player: Player
@@ -40,6 +60,16 @@ struct CadenceApp: App {
                 .environment(player)
                 .environment(equalizer)
                 .environment(ui)
+                .onAppear {
+                    appDelegate.setOpenHandler { [library, player] urls in
+                        Task { @MainActor in
+                            let tracks = await library.importFiles(from: urls)
+                            guard !tracks.isEmpty else { return }
+                            player.play(tracks)
+                            NSApp.activate(ignoringOtherApps: true)
+                        }
+                    }
+                }
         }
         .defaultSize(width: 1220, height: 820)
         .commands { CadenceCommands(library: library, player: player, ui: ui) }
