@@ -1,0 +1,183 @@
+import SwiftUI
+
+struct ContentView: View {
+    @Environment(Library.self) private var library
+    @Environment(Player.self) private var player
+    @Environment(UIState.self) private var ui
+    @State private var search = ""
+
+    var body: some View {
+        @Bindable var ui = ui
+        let pal = Palette.of(ui.theme)
+
+        VStack(spacing: 0) {
+            if pal.isRetro { RetroConsole() }
+            NavigationSplitView {
+                Sidebar()
+                    .navigationSplitViewColumnWidth(min: 180, ideal: 210)
+            } detail: {
+                VStack(spacing: 0) {
+                    detail
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .background(pal.background ?? .clear)
+                    if !pal.isRetro { ModernPlayerBar() }
+                }
+            }
+            .inspector(isPresented: $ui.showQueue) {
+                QueueView()
+                    .inspectorColumnWidth(min: 260, ideal: 300, max: 420)
+            }
+        }
+        .background(pal.background ?? .clear)
+        .font(pal.isTerminal ? Font.system(size: 13, design: .monospaced) : nil)
+        .overlay {
+            if pal.isTerminal { Scanlines().opacity(0.08).ignoresSafeArea() }
+        }
+        .frame(minWidth: pal.isRetro ? 1000 : 820, minHeight: pal.isRetro ? 680 : 520)
+        .themed(ui.theme)
+        .toolbarBackground(pal.toolbar ?? .clear, for: .windowToolbar)
+        .toolbarBackground(pal.toolbar == nil ? .automatic : .visible, for: .windowToolbar)
+        .searchable(text: $search, placement: .toolbar, prompt: "Songs, artists, albums")
+        .toolbar {
+            ToolbarItem {
+                if let status = library.importStatus {
+                    HStack(spacing: 6) {
+                        ProgressView().controlSize(.small)
+                        Text(status).font(.caption).foregroundStyle(.secondary)
+                    }
+                }
+            }
+            ToolbarItem {
+                Button { library.presentImportPanel() } label: {
+                    Label("Import Music", systemImage: "plus.rectangle.on.folder")
+                }
+                .help("Import music files or folders")
+            }
+            ToolbarItem {
+                Button { ui.showQueue.toggle() } label: {
+                    Label("Up Next", systemImage: "list.bullet")
+                }
+                .help("Show Up Next")
+            }
+            ToolbarItem(placement: .primaryAction) {
+                if ui.showVisualizer {
+                    MiniVisualizer()
+                        .frame(width: 104, height: 22)
+                        .environment(\.palette, pal)
+                        .help("Visualizer (⌃⌘V to hide)")
+                }
+            }
+        }
+        .dropDestination(for: URL.self) { urls, _ in
+            Task { await library.importFiles(from: urls) }
+            return true
+        }
+        .onKeyPress(.space) {
+            if player.current == nil { player.play(library.defaultOrder) } else { player.togglePlayPause() }
+            return .handled
+        }
+        .alert("Rename Playlist", isPresented: Binding(
+            get: { ui.renamingPlaylistID != nil },
+            set: { if !$0 { ui.renamingPlaylistID = nil } }
+        )) {
+            TextField("Name", text: $ui.renameText)
+            Button("Rename") {
+                if let id = ui.renamingPlaylistID { library.rename(id, to: ui.renameText) }
+                ui.renamingPlaylistID = nil
+            }
+            Button("Cancel", role: .cancel) { ui.renamingPlaylistID = nil }
+        }
+    }
+
+    @ViewBuilder
+    private var detail: some View {
+        switch ui.selection {
+        case .songs, .none:
+            SongsView(search: search)
+        case .albums:
+            AlbumsView(search: search)
+        case .playlist(let id):
+            if let playlist = library.playlist(id) {
+                PlaylistView(playlist: playlist, search: search)
+                    .id(id)
+            } else {
+                ContentUnavailableView("Playlist Not Found", systemImage: "music.note.list")
+            }
+        }
+    }
+}
+
+struct Sidebar: View {
+    @Environment(Library.self) private var library
+    @Environment(UIState.self) private var ui
+    @Environment(\.palette) private var pal
+
+    var body: some View {
+        @Bindable var ui = ui
+
+        List(selection: $ui.selection) {
+            Section {
+                Label("Songs", systemImage: "music.note").tag(SidebarItem.songs)
+                Label("Albums", systemImage: "square.stack").tag(SidebarItem.albums)
+            } header: {
+                sectionHeader(pal.isRetro ? "LIBRARY" : "Library")
+            }
+            Section {
+                ForEach(library.playlists) { playlist in
+                    Label(playlist.name, systemImage: "music.note.list")
+                        .tag(SidebarItem.playlist(playlist.id))
+                        .contextMenu {
+                            Button("Rename…") { ui.beginRename(playlist) }
+                            Button("Delete Playlist", role: .destructive) {
+                                if ui.selection == .playlist(playlist.id) { ui.selection = .songs }
+                                library.deletePlaylist(playlist.id)
+                            }
+                        }
+                }
+            } header: {
+                sectionHeader(pal.isRetro ? "MIXTAPES" : "Playlists")
+            }
+        }
+        .listBackground(pal.sidebar)
+        .safeAreaInset(edge: .bottom) {
+            Button { ui.newPlaylist(in: library) } label: {
+                Label(pal.isRetro ? "NEW MIXTAPE" : "New Playlist", systemImage: "plus")
+            }
+            .buttonStyle(AdaptiveKeyStyle())
+            .padding(10)
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+
+    @ViewBuilder
+    private func sectionHeader(_ title: String) -> some View {
+        if pal.isRetro {
+            Text(title)
+                .font(.system(size: 10, weight: .heavy).width(.expanded))
+                .glow(Retro.amber.opacity(0.85), radius: 2)
+        } else {
+            Text(title).foregroundStyle(pal.secondaryText)
+        }
+    }
+}
+
+struct EmptyLibraryView: View {
+    @Environment(Library.self) private var library
+    @Environment(\.palette) private var pal
+
+    var body: some View {
+        ContentUnavailableView {
+            Label(
+                pal.isRetro ? "No Tapes Loaded" : "No Music Yet",
+                systemImage: pal.isRetro ? "recordingtape" : "music.note.house"
+            )
+        } description: {
+            Text("Import a folder of music, or drag files and folders into this window.")
+        } actions: {
+            Button { library.presentImportPanel() } label: {
+                Label(pal.isRetro ? "IMPORT MUSIC" : "Import Music…", systemImage: pal.isRetro ? "eject.fill" : "plus")
+            }
+            .buttonStyle(AdaptiveKeyStyle())
+        }
+    }
+}

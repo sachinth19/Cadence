@@ -1,0 +1,41 @@
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    name: Build and publish
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build universal app
+        env:
+          UNIVERSAL: "1"
+          VERSION: ${{ github.ref_name }}
+        run: scripts/build-app.sh
+
+      - name: Package
+        run: |
+          ditto -c -k --sequesterRsrc --keepParent build/Cadence.app "Cadence-${GITHUB_REF_NAME}-macOS.zip"
+          shasum -a 256 "Cadence-${GITHUB_REF_NAME}-macOS.zip" > "Cadence-${GITHUB_REF_NAME}-macOS.zip.sha256"
+
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          assets=("Cadence-${GITHUB_REF_NAME}-macOS.zip" "Cadence-${GITHUB_REF_NAME}-macOS.zip.sha256")
+          if gh release view "${GITHUB_REF_NAME}" >/dev/null 2>&1; then
+            # Release was created by hand on GitHub: just attach the build.
+            gh release upload "${GITHUB_REF_NAME}" "${assets[@]}" --clobber
+          else
+            scripts/release-notes.sh "${GITHUB_REF_NAME}" > release-notes.md
+            gh release create "${GITHUB_REF_NAME}" "${assets[@]}" \
+              --title "Cadence ${GITHUB_REF_NAME}" \
+              --notes-file release-notes.md
+          fi

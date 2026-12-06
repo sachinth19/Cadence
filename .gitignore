@@ -1,0 +1,15 @@
+# Swift Package Manager
+.build/
+.swiftpm/
+Package.resolved
+
+# Build output
+build/
+*.zip
+
+# Xcode
+DerivedData/
+xcuserdata/
+
+# macOS
+.DS_Store

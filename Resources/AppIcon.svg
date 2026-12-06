@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <defs>
+    <radialGradient id="bg" cx="0.5" cy="0.42" r="0.75">
+      <stop offset="0" stop-color="#0d2614"/>
+      <stop offset="1" stop-color="#030805"/>
+    </radialGradient>
+    <filter id="glow" x="-30%" y="-30%" width="160%" height="160%">
+      <feGaussianBlur stdDeviation="9" result="b"/>
+      <feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+  </defs>
+  <rect x="100" y="100" width="824" height="824" rx="185" fill="url(#bg)"/>
+  <rect x="101" y="101" width="822" height="822" rx="184" fill="none" stroke="#5cff86" stroke-opacity="0.12" stroke-width="2"/>
+  <g filter="url(#glow)">
+    <g transform="translate(42 0)">
+    <!-- music note -->
+    <g fill="#5cff86">
+      <ellipse cx="330" cy="560" rx="70" ry="50" transform="rotate(-22 330 560)"/>
+      <rect x="376" y="270" width="24" height="292" rx="8"/>
+      <path d="M 376 270 L 400 270 C 408 335, 500 352, 486 455 C 482 478, 468 486, 464 468 C 470 408, 432 382, 400 372 Z"/>
+    </g>
+    <!-- decibel arcs -->
+    <g fill="none" stroke="#5cff86" stroke-width="30" stroke-linecap="butt">
+            <path d="M 514.2 375.8 A 105 105 0 0 1 514.2 524.2" stroke-opacity="0.6" stroke-dasharray="30.83 13.87"/>
+      <path d="M 560.2 329.8 A 170 170 0 0 1 560.2 570.2" stroke-opacity="0.8" stroke-dasharray="32.37 14.57"/>
+      <path d="M 606.2 283.8 A 235 235 0 0 1 606.2 616.2" stroke-opacity="1.0" stroke-dasharray="33.11 14.90"/>
+    </g>
+    </g>
+    <!-- > cadence -->
+    <text x="512" y="800" text-anchor="middle" font-family="Menlo, DejaVu Sans Mono, monospace" font-weight="700" font-size="92" fill="#5cff86">&gt; cadence</text>
+  </g>
+</svg>
