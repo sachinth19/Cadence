@@ -27,6 +27,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Visualizers pause, and audio analysis stops, while their window is hidden.
 - Play-count updates are batched into fewer library writes.
 
+### Fixed
+- Playback sometimes stopped at the end of a song instead of moving to the next one.
+- Opening a single song from Finder now continues through the rest of its folder.
+
 ### Removed
 - Unused release-notes script and the pre-0.8 settings migration.
 

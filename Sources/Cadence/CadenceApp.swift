@@ -49,8 +49,17 @@ struct CadenceApp: App {
                     appDelegate.setOpenHandler { [library, player] urls in
                         Task { @MainActor in
                             let tracks = await library.importFiles(from: urls)
-                            guard !tracks.isEmpty else { return }
-                            player.play(tracks)
+                            guard let first = tracks.first else { return }
+                            if tracks.count == 1 {
+                                // One song opened: carry on through the rest of its folder afterwards.
+                                let folder = first.url.deletingLastPathComponent().standardizedFileURL.path
+                                let siblings = library.tracks
+                                    .filter { $0.url.deletingLastPathComponent().standardizedFileURL.path == folder }
+                                    .sorted { $0.url.path.localizedStandardCompare($1.url.path) == .orderedAscending }
+                                player.play(siblings, startingAt: first)
+                            } else {
+                                player.play(tracks)
+                            }
                             NSApp.activate(ignoringOtherApps: true)
                         }
                     }

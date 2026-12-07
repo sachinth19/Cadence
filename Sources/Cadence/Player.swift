@@ -64,6 +64,12 @@ final class Player {
     @ObservationIgnored private var segmentStartFrame: AVAudioFramePosition = 0
     /// Bumped whenever scheduled audio is discarded, so stale completion callbacks are ignored.
     @ObservationIgnored private var generation = 0
+    /// The generation whose end has already been handled, so a song only "finishes" once.
+    @ObservationIgnored private var finishedGeneration = -1
+    /// Wall-clock record of the current playing stretch: when it started and the song position then.
+    /// Used as a last-resort end-of-song check that doesn't depend on the audio engine.
+    @ObservationIgnored private var runStartedAt: Date?
+    @ObservationIgnored private var runStartPosition: Double = 0
     @ObservationIgnored private var timer: Timer?
     @ObservationIgnored private var configObserver: NSObjectProtocol?
 
@@ -224,10 +230,7 @@ final class Player {
             file, startingFrame: start, frameCount: AVAudioFrameCount(remaining), at: nil,
             completionCallbackType: .dataPlayedBack
         ) { [weak self] _ in
-            Task { @MainActor in
-                guard let self, self.generation == gen else { return }
-                self.trackFinished()
-            }
+            Task { @MainActor in self?.finishCurrentSong(generation: gen) }
         }
     }
 
@@ -241,6 +244,8 @@ final class Player {
         }
         node.play()
         isPlaying = true
+        runStartedAt = Date()
+        runStartPosition = currentTime
     }
 
     /// Runs 4× a second: position, A-B loop, play counting, sleep timer.
@@ -250,10 +255,29 @@ final class Player {
             if isPlaying { pause() }
         }
 
-        guard isPlaying, let file,
-              let renderTime = node.lastRenderTime,
+        guard isPlaying, let file else { return }
+        let fileSeconds = Double(file.length) / file.processingFormat.sampleRate
+
+        // Last-resort end-of-song check by the clock: if more time has passed than is left in
+        // the song (allowing for speed), move on even if the engine never reports the end.
+        if let started = runStartedAt {
+            let elapsed = Date().timeIntervalSince(started) * Double(rate)
+            if runStartPosition + elapsed >= fileSeconds + 0.75 {
+                finishCurrentSong(generation: generation)
+                return
+            }
+        }
+
+        guard let renderTime = node.lastRenderTime,
               let playerTime = node.playerTime(forNodeTime: renderTime) else { return }
-        let seconds = Double(segmentStartFrame + playerTime.sampleTime) / file.processingFormat.sampleRate
+        // Backup end-of-song check: the engine's "finished" callback can arrive late or not at all
+        // when effects (speed, limiter) sit after the player, so also watch the position.
+        let framesPlayed = segmentStartFrame + playerTime.sampleTime
+        if framesPlayed >= file.length {
+            finishCurrentSong(generation: generation)
+            return
+        }
+        let seconds = Double(framesPlayed) / file.processingFormat.sampleRate
         guard seconds.isFinite else { return }
         currentTime = min(max(seconds, 0), duration > 0 ? duration : seconds)
 
@@ -290,6 +314,7 @@ final class Player {
     func pause() {
         node.pause()
         isPlaying = false
+        runStartedAt = nil
         updateNowPlaying()
     }
 
@@ -340,7 +365,7 @@ final class Player {
         guard let file else { return }
         let frame = AVAudioFramePosition(max(0, seconds) * file.processingFormat.sampleRate)
         if frame >= file.length {
-            trackFinished()
+            finishCurrentSong(generation: generation)
             return
         }
         discardScheduledAudio()
@@ -354,6 +379,13 @@ final class Player {
     func skip(by seconds: Double) {
         guard current != nil else { return }
         seek(to: min(max(currentTime + seconds, 0), max(duration - 0.5, 0)))
+    }
+
+    /// Called by the engine callback and by the position check; acts once per scheduled song.
+    private func finishCurrentSong(generation gen: Int) {
+        guard gen == generation, finishedGeneration != gen else { return }
+        finishedGeneration = gen
+        trackFinished()
     }
 
     private func trackFinished() {
@@ -415,6 +447,10 @@ final class Player {
     func setRate(_ value: Float) {
         rate = min(max(value, 0.5), 2)
         timePitch.rate = rate
+        if isPlaying {
+            runStartedAt = Date()
+            runStartPosition = currentTime
+        }
         UserDefaults.standard.set(rate, forKey: "rate")
         updateNowPlaying()
     }
