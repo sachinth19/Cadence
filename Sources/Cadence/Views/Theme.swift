@@ -42,7 +42,7 @@ struct Palette {
     let sidebar: Color?
     let text: Color
     let secondaryText: Color
-    let accent: Color
+    var accent: Color
     let numbers: Color
     let listFont: Font
     let headingFont: Font
@@ -156,10 +156,46 @@ extension EnvironmentValues {
     }
 }
 
+/// User-chosen accent colour; `.theme` keeps each theme's own.
+enum AccentChoice: String, CaseIterable, Identifiable {
+    case theme, blue, purple, pink, red, orange, yellow, green, teal, graphite
+    var id: String { rawValue }
+
+    var title: String { self == .theme ? "Theme Default" : rawValue.capitalized }
+
+    var color: Color? {
+        switch self {
+        case .theme: return nil
+        case .blue: return Color(red: 0.04, green: 0.52, blue: 1.0)
+        case .purple: return Color(red: 0.69, green: 0.32, blue: 0.87)
+        case .pink: return Color(red: 1.0, green: 0.22, blue: 0.62)
+        case .red: return Color(red: 1.0, green: 0.27, blue: 0.23)
+        case .orange: return Color(red: 1.0, green: 0.62, blue: 0.04)
+        case .yellow: return Color(red: 1.0, green: 0.84, blue: 0.04)
+        case .green: return Color(red: 0.2, green: 0.84, blue: 0.29)
+        case .teal: return Color(red: 0.25, green: 0.78, blue: 0.85)
+        case .graphite: return Color(white: 0.6)
+        }
+    }
+}
+
+private struct VisualsActiveKey: EnvironmentKey {
+    static let defaultValue = true
+}
+
+extension EnvironmentValues {
+    /// False while the window showing these views is fully hidden; animations pause to save battery.
+    var visualsActive: Bool {
+        get { self[VisualsActiveKey.self] }
+        set { self[VisualsActiveKey.self] = newValue }
+    }
+}
+
 extension View {
     /// Applies a theme's palette, light/dark appearance and accent colour.
-    func themed(_ theme: AppTheme) -> some View {
-        let pal = Palette.of(theme)
+    func themed(_ theme: AppTheme, accent: Color? = nil) -> some View {
+        var pal = Palette.of(theme)
+        if let accent { pal.accent = accent }
         return self
             .environment(\.palette, pal)
             .preferredColorScheme(theme.colorScheme)
@@ -243,6 +279,7 @@ struct AdaptiveKeyStyle: ButtonStyle {
 struct MiniVisualizer: View {
     @Environment(Player.self) private var player
     @Environment(\.palette) private var pal
+    @Environment(\.visualsActive) private var visualsActive
 
     var body: some View {
         if pal.isRetro {
@@ -252,7 +289,7 @@ struct MiniVisualizer: View {
                 .overlay(RoundedRectangle(cornerRadius: 4).strokeBorder(.white.opacity(0.15), lineWidth: 0.5))
         } else {
             let pal = self.pal
-            TimelineView(.animation(minimumInterval: 1 / 30)) { tl in
+            TimelineView(.animation(minimumInterval: 1 / 30, paused: !visualsActive)) { tl in
                 let bands = player.analyzer.readBands()
                 Canvas { gc, size in
                     _ = tl.date

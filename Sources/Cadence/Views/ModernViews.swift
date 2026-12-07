@@ -5,6 +5,7 @@ import AppKit
 
 struct ModernPlayerBar: View {
     @Environment(Player.self) private var player
+    @Environment(Equalizer.self) private var equalizer
     @Environment(UIState.self) private var ui
     @Environment(\.palette) private var pal
     @Environment(\.openWindow) private var openWindow
@@ -29,26 +30,22 @@ struct ModernPlayerBar: View {
             VStack(spacing: 4) {
                 ModernTransport()
                 ModernScrubber()
+                StatusBadges()
             }
             .frame(maxWidth: 560)
             .frame(maxWidth: .infinity)
 
             HStack(spacing: 12) {
                 ModernVolume()
-                iconButton("slider.vertical.3", on: false, help: "Equalizer (⌥⌘E)") { openWindow(id: "equalizer") }
+                EQSwitch()
+                iconButton("slider.vertical.3", on: equalizer.isEnabled, help: "Open Equalizer (⌥⌘E)") { openWindow(id: "equalizer") }
                 iconButton("list.bullet", on: ui.showQueue, help: "Up Next") { ui.showQueue.toggle() }
             }
-            .frame(width: 200, alignment: .trailing)
+            .frame(width: 270, alignment: .trailing)
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 10)
-        .background {
-            ZStack {
-                Rectangle().fill(pal.barBackground)
-                if pal.isSynthwave { SynthwaveGrid() }
-                if pal.isTerminal { Scanlines().opacity(0.25) }
-            }
-        }
+        .background { PlayerBackground() }
         .overlay(alignment: .top) {
             Rectangle()
                 .fill(pal.barLine)
@@ -67,12 +64,13 @@ struct ModernPlayerBar: View {
 }
 
 struct ModernTransport: View {
+    var compact = false
     @Environment(Player.self) private var player
     @Environment(Library.self) private var library
     @Environment(\.palette) private var pal
 
     var body: some View {
-        HStack(spacing: 20) {
+        HStack(spacing: compact ? 14 : 20) {
             Button { player.toggleShuffle() } label: {
                 Image(systemName: "shuffle").foregroundStyle(player.shuffle ? pal.accent : pal.secondaryText)
             }
@@ -81,15 +79,21 @@ struct ModernTransport: View {
             Button { player.previous() } label: { Image(systemName: "backward.fill").foregroundStyle(pal.text) }
                 .help("Previous")
 
+            Button { player.skip(by: -10) } label: { Image(systemName: "gobackward.10").foregroundStyle(pal.text) }
+                .help("Back 10 seconds (⌥⌘←)")
+
             Button {
                 if player.current == nil { player.play(library.defaultOrder) } else { player.togglePlayPause() }
             } label: {
                 Image(systemName: player.isPlaying ? "pause.circle.fill" : "play.circle.fill")
-                    .font(.system(size: 32))
+                    .font(.system(size: compact ? 26 : 32))
                     .foregroundStyle(pal.glow > 0 ? pal.accent : pal.text)
                     .shadow(color: pal.accent.opacity(pal.glow > 0 ? 0.7 : 0), radius: pal.glow)
             }
             .help(player.isPlaying ? "Pause" : "Play")
+
+            Button { player.skip(by: 10) } label: { Image(systemName: "goforward.10").foregroundStyle(pal.text) }
+                .help("Forward 10 seconds (⌥⌘→)")
 
             Button { player.next() } label: { Image(systemName: "forward.fill").foregroundStyle(pal.text) }
                 .help("Next")
@@ -173,7 +177,11 @@ struct ModernMiniPlayer: View {
             MiniVisualizer().frame(height: 22)
             ModernScrubber()
             ModernTransport()
-            ModernVolume()
+            HStack {
+                ModernVolume()
+                Spacer()
+                EQSwitch()
+            }
             Divider()
             HStack {
                 Button("Open Cadence") {
@@ -191,6 +199,58 @@ struct ModernMiniPlayer: View {
         }
         .padding(16)
         .frame(width: 260)
-        .background(pal.background ?? .clear)
+        .background { PlayerBackground() }
+    }
+}
+
+/// Small indicators under the scrubber: speed, sleep timer, A-B repeat. Hidden when nothing is set.
+struct StatusBadges: View {
+    @Environment(Player.self) private var player
+    @Environment(\.palette) private var pal
+
+    var body: some View {
+        let items = badges
+        if !items.isEmpty {
+            HStack(spacing: 8) {
+                ForEach(items, id: \.self) { text in
+                    Text(text)
+                        .font(.system(size: 9, weight: .semibold, design: pal.isTerminal ? .monospaced : .default))
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 2)
+                        .background(Capsule().fill(pal.accent.opacity(0.18)))
+                        .foregroundStyle(pal.accent)
+                }
+            }
+        }
+    }
+
+    private var badges: [String] {
+        var out: [String] = []
+        if player.rate != 1 { out.append(PlaybackOptionsView.speedLabel(player.rate)) }
+        if player.sleepAtEndOfTrack { out.append("SLEEP: END OF SONG") }
+        if let deadline = player.sleepDeadline {
+            out.append("SLEEP \(max(1, Int((deadline.timeIntervalSinceNow / 60).rounded(.up)))) MIN")
+        }
+        if player.loopStart != nil { out.append(player.loopEnd == nil ? "A–" : "A–B") }
+        if player.balance != 0 { out.append(player.balance < 0 ? "BAL L" : "BAL R") }
+        return out
+    }
+}
+
+/// "EQ" with an on/off switch, for the themes without the Retro deck's EQ key.
+struct EQSwitch: View {
+    @Environment(Equalizer.self) private var equalizer
+    @Environment(\.palette) private var pal
+
+    var body: some View {
+        Toggle(isOn: Binding(get: { equalizer.isEnabled }, set: { equalizer.setEnabled($0) })) {
+            Text("EQ")
+                .font(.system(size: 10, weight: .bold, design: pal.isTerminal ? .monospaced : .default))
+                .foregroundStyle(equalizer.isEnabled ? pal.accent : pal.secondaryText)
+        }
+        .toggleStyle(.switch)
+        .controlSize(.mini)
+        .fixedSize()
+        .help("Turn the equalizer on or off")
     }
 }

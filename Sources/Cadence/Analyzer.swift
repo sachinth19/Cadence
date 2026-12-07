@@ -36,6 +36,13 @@ final class Analyzer: @unchecked Sendable {
     // MARK: Audio thread
 
     func process(_ buffer: AVAudioPCMBuffer) {
+        // Nothing has drawn a meter for a while (windows hidden, visualizer off): skip the FFT.
+        lock.lock()
+        let idle = CFAbsoluteTimeGetCurrent() - lastStep > 1
+        if idle { pending.removeAll() }
+        lock.unlock()
+        if idle { return }
+
         guard let data = buffer.floatChannelData else { return }
         let frames = Int(buffer.frameLength)
         guard frames > 0 else { return }

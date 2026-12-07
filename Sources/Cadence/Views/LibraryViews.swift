@@ -6,24 +6,89 @@ import AppKit
 struct SongsView: View {
     let search: String
     @Environment(Library.self) private var library
+    @Environment(\.palette) private var pal
+    @State private var format = ""   // "" = all formats
 
     var body: some View {
         if library.tracks.isEmpty {
             EmptyLibraryView()
         } else {
-            let tracks = library.tracks.matching(search)
-            TrackTable(
-                tracks: tracks,
-                defaultSort: [
-                    KeyPathComparator(\Track.artist),
-                    KeyPathComparator(\Track.album),
-                    KeyPathComparator(\Track.trackNumber),
-                    KeyPathComparator(\Track.title),
-                ]
-            )
+            let formats = Array(Set(library.tracks.map(\.format))).sorted()
+            let tracks = library.tracks.matching(search).filter { format.isEmpty || $0.format == format }
+            VStack(spacing: 0) {
+                if formats.count > 1 {
+                    HStack(spacing: 8) {
+                        Text(pal.isRetro ? "FORMAT" : "Format")
+                            .font(.caption)
+                            .foregroundStyle(pal.secondaryText)
+                        Picker("Format", selection: $format) {
+                            Text("All").tag("")
+                            ForEach(formats, id: \.self) { Text($0).tag($0) }
+                        }
+                        .pickerStyle(.segmented)
+                        .labelsHidden()
+                        .fixedSize()
+                        Spacer()
+                        Text("\(tracks.count) songs")
+                            .font(.caption)
+                            .foregroundStyle(pal.secondaryText)
+                    }
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 6)
+                }
+                TrackTable(
+                    tracks: tracks,
+                    defaultSort: [
+                        KeyPathComparator(\Track.artist),
+                        KeyPathComparator(\Track.album),
+                        KeyPathComparator(\Track.trackNumber),
+                        KeyPathComparator(\Track.title),
+                    ]
+                )
+            }
             .navigationTitle("Songs")
             .navigationSubtitle("\(tracks.count) songs")
         }
+    }
+}
+
+// MARK: - Smart lists
+
+/// Recently Played, Most Played, Least Played and Duplicates. Rows keep the list's own order
+/// until a column header is clicked.
+struct SmartListView: View {
+    let title: String
+    let subtitle: String
+    let systemImage: String
+    let tracks: [Track]
+    let search: String
+    let emptyMessage: String
+    @Environment(\.palette) private var pal
+
+    var body: some View {
+        let shown = tracks.matching(search)
+        VStack(spacing: 0) {
+            HStack(alignment: .center, spacing: 16) {
+                VStack(alignment: .leading, spacing: 4) {
+                    if pal.isRetro {
+                        Text(title.uppercased()).font(Retro.display(30)).glow(Retro.amber, radius: 4)
+                    } else {
+                        Text((pal.isTerminal ? "> " : "") + title).headingStyle(pal)
+                    }
+                    Text(subtitle).font(.caption).foregroundStyle(pal.secondaryText)
+                }
+                Spacer()
+                PlayShuffleButtons(tracks: shown)
+            }
+            .padding(20)
+
+            if shown.isEmpty {
+                ContentUnavailableView(title, systemImage: systemImage, description: Text(emptyMessage))
+            } else {
+                TrackTable(tracks: shown, defaultSort: [])
+            }
+        }
+        .navigationTitle(title)
     }
 }
 
@@ -122,7 +187,6 @@ struct AlbumCell: View {
 struct AlbumDetailView: View {
     let albumName: String
     @Environment(Library.self) private var library
-    @Environment(Player.self) private var player
     @Environment(\.palette) private var pal
 
     var body: some View {
@@ -334,6 +398,22 @@ struct TrackTable: View {
                     .foregroundStyle(pal.numbers)
             }
             .width(60)
+            TableColumn(pal.isRetro ? "PLAYS" : "Plays", value: \.plays) { track in
+                Text(track.plays == 0 ? "" : "\(track.plays)")
+                    .font(pal.isRetro ? Retro.list : pal.listFont.monospacedDigit())
+                    .foregroundStyle(pal.numbers)
+            }
+            .width(48)
+            TableColumn(pal.isRetro ? "FORMAT" : "Format", value: \.format) { track in
+                Text(track.format).font(pal.listFont).foregroundStyle(pal.secondaryText)
+            }
+            .width(56)
+            TableColumn(pal.isRetro ? "ADDED" : "Added", value: \.addedSortKey) { track in
+                Text(track.dateAdded.map { $0.formatted(date: .abbreviated, time: .omitted) } ?? "")
+                    .font(pal.listFont)
+                    .foregroundStyle(pal.secondaryText)
+            }
+            .width(min: 70, ideal: 96)
         }
         .listBackground(pal.background)
         .contextMenu(forSelectionType: Track.ID.self) { ids in

@@ -115,6 +115,34 @@ final class ArtworkCache {
         return img
     }
 
+    private let colorCache = NSCache<NSString, NSColor>()
+
+    /// The average colour of a cover, used for tinted backgrounds.
+    func averageColor(for key: String?) -> NSColor? {
+        guard let key else { return nil }
+        if let color = colorCache.object(forKey: key as NSString) { return color }
+        guard let image = image(for: key),
+              let cg = image.cgImage(forProposedRect: nil, context: nil, hints: nil) else { return nil }
+        var pixel = [UInt8](repeating: 0, count: 4)
+        let drew: Bool = pixel.withUnsafeMutableBytes { buffer in
+            guard let ctx = CGContext(
+                data: buffer.baseAddress, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4,
+                space: CGColorSpaceCreateDeviceRGB(),
+                bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+            ) else { return false }
+            ctx.interpolationQuality = .medium
+            ctx.draw(cg, in: CGRect(x: 0, y: 0, width: 1, height: 1))
+            return true
+        }
+        guard drew else { return nil }
+        let color = NSColor(
+            srgbRed: CGFloat(pixel[0]) / 255, green: CGFloat(pixel[1]) / 255,
+            blue: CGFloat(pixel[2]) / 255, alpha: 1
+        )
+        colorCache.setObject(color, forKey: key as NSString)
+        return color
+    }
+
     static func store(_ data: Data, id: String) -> String? {
         let key = Insecure.MD5.hash(data: Data(id.utf8)).map { String(format: "%02x", $0) }.joined()
         let url = AppPaths.artwork.appendingPathComponent(key)

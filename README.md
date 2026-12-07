@@ -15,11 +15,14 @@
 ## Features
 
 - Local library: FLAC, ALAC, WAV, AIFF, MP3, AAC
-- Playlists and Up Next queue
-- 10-band equalizer with presets
+- Folders, playlists, Up Next, duplicate finder
+- Recently, Most and Least Played
+- Automatic folder watching
+- 10-band, 32-band and parametric equalizer, bass boost, limiter, balance
+- Playback speed, sleep timer, A-B repeat, bookmarks, 10-second skip
 - Live spectrum visualizer
-- Themes: Terminal, Pitch Black, Normal, Retro Deck, Synthwave
-- Media keys, Now Playing and a menu bar player
+- Themes: Terminal, Pitch Black, Normal, Retro Deck, Synthwave; custom accent colours
+- Floating mini player, menu bar player, media keys and Now Playing
 
 ## Install
 
@@ -46,11 +49,15 @@ open build/Cadence.app
 | --- | --- |
 | Play / Pause | <kbd>Space</kbd> |
 | Next / Previous | <kbd>⌘</kbd><kbd>→</kbd> / <kbd>⌘</kbd><kbd>←</kbd> |
+| Skip 10 seconds | <kbd>⌥</kbd><kbd>⌘</kbd><kbd>→</kbd> / <kbd>⌥</kbd><kbd>⌘</kbd><kbd>←</kbd> |
+| A-B repeat | <kbd>⌥</kbd><kbd>⌘</kbd><kbd>A</kbd> |
+| Add bookmark | <kbd>⌘</kbd><kbd>D</kbd> |
+| Mini player | <kbd>⇧</kbd><kbd>⌘</kbd><kbd>M</kbd> |
 | Volume | <kbd>⌘</kbd><kbd>↑</kbd> / <kbd>⌘</kbd><kbd>↓</kbd> |
 | Equalizer | <kbd>⌥</kbd><kbd>⌘</kbd><kbd>E</kbd> |
 | Up Next | <kbd>⌥</kbd><kbd>⌘</kbd><kbd>U</kbd> |
 | Themes | <kbd>⌃</kbd><kbd>⌘</kbd><kbd>1</kbd>–<kbd>5</kbd> |
-| Import | <kbd>⌘</kbd><kbd>O</kbd> |
+| Import / Add folder | <kbd>⌘</kbd><kbd>O</kbd> / <kbd>⇧</kbd><kbd>⌘</kbd><kbd>O</kbd> |
 
 ## License
 

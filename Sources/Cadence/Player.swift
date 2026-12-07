@@ -3,8 +3,9 @@ import AVFoundation
 import MediaPlayer
 import Observation
 
-/// Playback engine: AVAudioEngine (player → equalizer → output), queue, shuffle/repeat,
-/// media keys and Now Playing.
+/// Playback engine, queue, shuffle/repeat, media keys and Now Playing.
+///
+/// Audio graph: file player → time-pitch (speed) → EQ → limiter → balance → output.
 @MainActor
 @Observable
 final class Player {
@@ -18,6 +19,25 @@ final class Player {
     /// e.g. "FLAC 44.1KHZ 16BIT STEREO", shown on the LCD.
     private(set) var formatInfo = ""
 
+    /// Playback speed, 0.5…2.0. Pitch is preserved.
+    private(set) var rate: Float = 1
+    /// −1 (left) … 0 … +1 (right).
+    private(set) var balance: Float = 0
+    private(set) var limiterEnabled = true
+
+    /// When set, playback pauses at this time.
+    private(set) var sleepDeadline: Date?
+    /// When true, playback pauses when the current song ends.
+    private(set) var sleepAtEndOfTrack = false
+
+    /// A-B repeat points (seconds) for the current song.
+    private(set) var loopStart: Double?
+    private(set) var loopEnd: Double?
+
+    /// Called once per song when it has played for half its length (or 4 minutes).
+    @ObservationIgnored var onTrackPlayed: ((UUID) -> Void)?
+    @ObservationIgnored private var countedCurrent = false
+
     /// Spectrum + VU levels for the retro displays (fed by a tap after the EQ).
     let analyzer = Analyzer()
     @ObservationIgnored private var tapInstalled = false
@@ -28,7 +48,16 @@ final class Player {
     // Audio graph
     private let engine = AVAudioEngine()
     private let node = AVAudioPlayerNode()
+    private let timePitch = AVAudioUnitTimePitch()
     private let eqNode: AVAudioUnitEQ
+    private let limiter = AVAudioUnitEffect(audioComponentDescription: AudioComponentDescription(
+        componentType: kAudioUnitType_Effect,
+        componentSubType: kAudioUnitSubType_PeakLimiter,
+        componentManufacturer: kAudioUnitManufacturer_Apple,
+        componentFlags: 0,
+        componentFlagsMask: 0
+    ))
+    private let balanceMixer = AVAudioMixerNode()
     @ObservationIgnored private var file: AVAudioFile?
     @ObservationIgnored private var graphFormat: AVAudioFormat?
     /// Frame the current schedule started from (player sample time is relative to it).
@@ -57,17 +86,21 @@ final class Player {
         if d.object(forKey: "volume") != nil { volume = d.float(forKey: "volume") }
         shuffle = d.bool(forKey: "shuffle")
         repeatMode = RepeatMode(rawValue: d.string(forKey: "repeat") ?? "") ?? .off
+        if d.object(forKey: "rate") != nil { rate = d.float(forKey: "rate") }
+        balance = d.float(forKey: "balance")
+        if d.object(forKey: "limiter") != nil { limiterEnabled = d.bool(forKey: "limiter") }
 
-        engine.attach(node)
-        engine.attach(eqNode)
-        engine.connect(node, to: eqNode, format: nil)
-        engine.connect(eqNode, to: engine.mainMixerNode, format: nil)
+        for unit in [node, timePitch, eqNode, limiter, balanceMixer] as [AVAudioNode] { engine.attach(unit) }
+        wireGraph(format: nil)
         engine.mainMixerNode.outputVolume = volume
+        timePitch.rate = rate
+        balanceMixer.pan = balance
+        limiter.bypass = !limiterEnabled
         installAnalyzerTap()
         engine.prepare()
 
         let t = Timer(timeInterval: 0.25, repeats: true) { [weak self] _ in
-            MainActor.assumeIsolated { self?.tick() }
+            MainActor.assumeIsolated { self?.heartbeat() }
         }
         RunLoop.main.add(t, forMode: .common)
         timer = t
@@ -122,6 +155,9 @@ final class Player {
         formatInfo = Self.describe(newFile, url: track.url)
         currentIndex = index
         currentTime = 0
+        countedCurrent = false
+        loopStart = nil
+        loopEnd = nil
         schedule(from: 0)
 
         if autoplay { startOutput() } else { isPlaying = false }
@@ -134,10 +170,17 @@ final class Player {
         guard graphFormat != format else { return }
         // Sample rate / channel count changed: rewire with the engine stopped.
         if engine.isRunning { engine.stop() }
-        engine.connect(node, to: eqNode, format: format)
-        engine.connect(eqNode, to: engine.mainMixerNode, format: format)
+        wireGraph(format: format)
         graphFormat = format
         installAnalyzerTap()
+    }
+
+    private func wireGraph(format: AVAudioFormat?) {
+        engine.connect(node, to: timePitch, format: format)
+        engine.connect(timePitch, to: eqNode, format: format)
+        engine.connect(eqNode, to: limiter, format: format)
+        engine.connect(limiter, to: balanceMixer, format: format)
+        engine.connect(balanceMixer, to: engine.mainMixerNode, format: format)
     }
 
     private func installAnalyzerTap() {
@@ -200,21 +243,35 @@ final class Player {
         isPlaying = true
     }
 
-    private func tick() {
+    /// Runs 4× a second: position, A-B loop, play counting, sleep timer.
+    private func heartbeat() {
+        if let deadline = sleepDeadline, Date() >= deadline {
+            sleepDeadline = nil
+            if isPlaying { pause() }
+        }
+
         guard isPlaying, let file,
               let renderTime = node.lastRenderTime,
               let playerTime = node.playerTime(forNodeTime: renderTime) else { return }
         let seconds = Double(segmentStartFrame + playerTime.sampleTime) / file.processingFormat.sampleRate
-        if seconds.isFinite { currentTime = min(max(seconds, 0), duration > 0 ? duration : seconds) }
+        guard seconds.isFinite else { return }
+        currentTime = min(max(seconds, 0), duration > 0 ? duration : seconds)
+
+        if let a = loopStart, let b = loopEnd, currentTime >= b {
+            seek(to: a)
+            return
+        }
+
+        if !countedCurrent, let id = current?.id, duration > 0, currentTime >= min(duration * 0.5, 240) {
+            countedCurrent = true
+            onTrackPlayed?(id)
+        }
     }
 
     private func handleConfigurationChange() {
         // The system stopped the engine; rebuild the graph and resume where we were.
         let wasPlaying = isPlaying
-        if let format = graphFormat {
-            engine.connect(node, to: eqNode, format: format)
-            engine.connect(eqNode, to: engine.mainMixerNode, format: format)
-        }
+        wireGraph(format: graphFormat)
         installAnalyzerTap()
         guard let file else { return }
         discardScheduledAudio()
@@ -293,7 +350,23 @@ final class Player {
         updateNowPlaying()
     }
 
+    /// Jumps forward or back by `seconds` within the current song.
+    func skip(by seconds: Double) {
+        guard current != nil else { return }
+        seek(to: min(max(currentTime + seconds, 0), max(duration - 0.5, 0)))
+    }
+
     private func trackFinished() {
+        if sleepAtEndOfTrack {
+            sleepAtEndOfTrack = false
+            if let i = currentIndex, i + 1 < queue.count {
+                load(index: i + 1, autoplay: false)
+            } else {
+                pause()
+                seek(to: 0)
+            }
+            return
+        }
         if repeatMode == .one {
             seek(to: 0)
         } else {
@@ -301,7 +374,63 @@ final class Player {
         }
     }
 
+    // MARK: Sleep timer
+
+    /// Pause after `minutes`, or cancel with nil.
+    func setSleepTimer(minutes: Int?) {
+        sleepAtEndOfTrack = false
+        sleepDeadline = minutes.map { Date().addingTimeInterval(TimeInterval($0 * 60)) }
+    }
+
+    func setSleepAtEndOfTrack() {
+        sleepDeadline = nil
+        sleepAtEndOfTrack = true
+    }
+
+    var sleepTimerActive: Bool { sleepDeadline != nil || sleepAtEndOfTrack }
+
+    // MARK: A-B repeat
+
+    /// First call marks A, second marks B (and starts looping), third clears.
+    func cycleABRepeat() {
+        guard current != nil else { return }
+        if loopStart == nil {
+            loopStart = currentTime
+        } else if loopEnd == nil {
+            guard let a = loopStart, currentTime > a + 0.5 else { return }
+            loopEnd = currentTime
+            seek(to: a)
+        } else {
+            clearABRepeat()
+        }
+    }
+
+    func clearABRepeat() {
+        loopStart = nil
+        loopEnd = nil
+    }
+
     // MARK: Settings
+
+    func setRate(_ value: Float) {
+        rate = min(max(value, 0.5), 2)
+        timePitch.rate = rate
+        UserDefaults.standard.set(rate, forKey: "rate")
+        updateNowPlaying()
+    }
+
+    func setBalance(_ value: Float) {
+        balance = min(max(value, -1), 1)
+        if abs(balance) < 0.03 { balance = 0 }
+        balanceMixer.pan = balance
+        UserDefaults.standard.set(balance, forKey: "balance")
+    }
+
+    func setLimiterEnabled(_ on: Bool) {
+        limiterEnabled = on
+        limiter.bypass = !on
+        UserDefaults.standard.set(on, forKey: "limiter")
+    }
 
     func setVolume(_ value: Float) {
         volume = max(0, min(1, value))
@@ -389,6 +518,16 @@ final class Player {
             Task { @MainActor in self?.previous() }
             return .success
         }
+        c.skipForwardCommand.preferredIntervals = [10]
+        c.skipForwardCommand.addTarget { [weak self] _ in
+            Task { @MainActor in self?.skip(by: 10) }
+            return .success
+        }
+        c.skipBackwardCommand.preferredIntervals = [10]
+        c.skipBackwardCommand.addTarget { [weak self] _ in
+            Task { @MainActor in self?.skip(by: -10) }
+            return .success
+        }
         c.changePlaybackPositionCommand.addTarget { [weak self] event in
             guard let e = event as? MPChangePlaybackPositionCommandEvent else { return .commandFailed }
             let t = e.positionTime
@@ -410,7 +549,7 @@ final class Player {
             MPMediaItemPropertyAlbumTitle: t.album,
             MPMediaItemPropertyPlaybackDuration: t.duration,
             MPNowPlayingInfoPropertyElapsedPlaybackTime: currentTime,
-            MPNowPlayingInfoPropertyPlaybackRate: isPlaying ? 1.0 : 0.0,
+            MPNowPlayingInfoPropertyPlaybackRate: isPlaying ? Double(rate) : 0.0,
         ]
         if let image = ArtworkCache.shared.image(for: t.artworkKey) {
             info[MPMediaItemPropertyArtwork] = MPMediaItemArtwork(boundsSize: image.size) { _ in image }

@@ -29,28 +29,12 @@ struct CadenceApp: App {
     @State private var ui: UIState
 
     init() {
-        Self.migrateLegacyDefaults()
         _ui = State(initialValue: UIState())
         let eq = Equalizer()
         _equalizer = State(initialValue: eq)
         _player = State(initialValue: Player(equalizer: eq))
         // Lets `swift run` behave like a normal app (Dock icon, key window).
         NSApplication.shared.setActivationPolicy(.regular)
-    }
-
-    /// Settings were stored under the pre-0.8 bundle identifier; copy them across once.
-    private static func migrateLegacyDefaults() {
-        let defaults = UserDefaults.standard
-        guard !defaults.bool(forKey: "migratedLegacyDefaults"),
-              let legacy = UserDefaults(suiteName: "com.example.cadence") else { return }
-        let keys = [
-            "volume", "shuffle", "repeat", "theme", "showVisualizer", "didApplyTerminalDefault",
-            "eq.gains", "eq.preamp", "eq.enabled", "eq.preset",
-        ]
-        for key in keys where defaults.object(forKey: key) == nil {
-            if let value = legacy.object(forKey: key) { defaults.set(value, forKey: key) }
-        }
-        defaults.set(true, forKey: "migratedLegacyDefaults")
     }
 
     var body: some Scene {
@@ -61,6 +45,7 @@ struct CadenceApp: App {
                 .environment(equalizer)
                 .environment(ui)
                 .onAppear {
+                    player.onTrackPlayed = { [library] id in library.markPlayed(id) }
                     appDelegate.setOpenHandler { [library, player] urls in
                         Task { @MainActor in
                             let tracks = await library.importFiles(from: urls)
@@ -79,6 +64,18 @@ struct CadenceApp: App {
                 .environment(equalizer)
                 .environment(ui)
         }
+        .windowResizability(.contentSize)
+
+        Window("Mini Player", id: "mini") {
+            CompactPlayerView()
+                .environment(library)
+                .environment(player)
+                .environment(ui)
+                .themed(ui.theme, accent: ui.accentChoice.color)
+                .floatingWindow()
+                .tracksWindowVisibility()
+        }
+        .windowStyle(.hiddenTitleBar)
         .windowResizability(.contentSize)
 
         MenuBarExtra {
@@ -111,8 +108,18 @@ struct CadenceCommands: Commands {
                     .keyboardShortcut(theme.shortcut, modifiers: [.command, .control])
             }
             Divider()
+            Picker("Accent Colour", selection: Binding(get: { ui.accentChoice }, set: { ui.setAccent($0) })) {
+                ForEach(AccentChoice.allCases) { Text($0.title).tag($0) }
+            }
+            Toggle("Tint with Album Colours", isOn: Binding(get: { ui.artworkBackground }, set: { ui.setArtworkBackground($0) }))
             Toggle("Show Visualizer", isOn: Binding(get: { ui.showVisualizer }, set: { ui.setShowVisualizer($0) }))
                 .keyboardShortcut("v", modifiers: [.command, .control])
+            Divider()
+        }
+
+        CommandGroup(before: .windowList) {
+            Button("Mini Player") { openWindow(id: "mini") }
+                .keyboardShortcut("m", modifiers: [.command, .shift])
             Divider()
         }
 
@@ -134,6 +141,30 @@ struct CadenceCommands: Commands {
                 .keyboardShortcut(.rightArrow, modifiers: .command)
             Button("Previous") { player.previous() }
                 .keyboardShortcut(.leftArrow, modifiers: .command)
+            Button("Forward 10 Seconds") { player.skip(by: 10) }
+                .keyboardShortcut(.rightArrow, modifiers: [.command, .option])
+            Button("Back 10 Seconds") { player.skip(by: -10) }
+                .keyboardShortcut(.leftArrow, modifiers: [.command, .option])
+            Divider()
+            Picker("Speed", selection: Binding(get: { player.rate }, set: { player.setRate($0) })) {
+                ForEach(PlaybackOptionsView.speeds, id: \.self) { Text(PlaybackOptionsView.speedLabel($0)).tag($0) }
+            }
+            Menu("Sleep Timer") {
+                Button("Off") { player.setSleepTimer(minutes: nil) }
+                Divider()
+                ForEach(PlaybackOptionsView.sleepMinutes, id: \.self) { m in
+                    Button("\(m) Minutes") { player.setSleepTimer(minutes: m) }
+                }
+                Button("End of Current Song") { player.setSleepAtEndOfTrack() }
+            }
+            Button("A-B Repeat: Set Point / Clear") { player.cycleABRepeat() }
+                .keyboardShortcut("a", modifiers: [.command, .option])
+            Button("Add Bookmark") {
+                if let track = player.current { library.addBookmark(trackID: track.id, time: player.currentTime) }
+            }
+            .keyboardShortcut("d")
+            Toggle("Limiter", isOn: Binding(get: { player.limiterEnabled }, set: { player.setLimiterEnabled($0) }))
+            Button("Reset Balance") { player.setBalance(0) }
             Divider()
             Button("Increase Volume") { player.setVolume(player.volume + 0.1) }
                 .keyboardShortcut(.upArrow, modifiers: .command)

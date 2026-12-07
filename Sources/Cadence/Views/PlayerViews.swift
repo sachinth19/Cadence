@@ -97,7 +97,8 @@ struct MenuBarContent: View {
         Group {
             if ui.theme == .retro { MiniPlayerView() } else { ModernMiniPlayer() }
         }
-        .themed(ui.theme)
+        .themed(ui.theme, accent: ui.accentChoice.color)
+        .tracksWindowVisibility()
     }
 }
 

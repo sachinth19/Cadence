@@ -6,10 +6,16 @@ struct ContentView: View {
     @Environment(Player.self) private var player
     @Environment(UIState.self) private var ui
     @State private var search = ""
+    @State private var showOptions = false
 
     var body: some View {
         @Bindable var ui = ui
-        let pal = Palette.of(ui.theme)
+        let accent = ui.accentChoice.color
+        let pal: Palette = {
+            var p = Palette.of(ui.theme)
+            if let accent { p.accent = accent }
+            return p
+        }()
 
         VStack(spacing: 0) {
             if pal.isRetro { RetroConsole() }
@@ -35,7 +41,7 @@ struct ContentView: View {
             if pal.isTerminal { Scanlines().opacity(0.08).ignoresSafeArea() }
         }
         .frame(minWidth: pal.isRetro ? 1000 : 820, minHeight: pal.isRetro ? 680 : 520)
-        .themed(ui.theme)
+        .themed(ui.theme, accent: accent)
         .toolbarBackground(pal.toolbar ?? .clear, for: .windowToolbar)
         .toolbarBackground(pal.toolbar == nil ? .automatic : .visible, for: .windowToolbar)
         .searchable(text: $search, placement: .toolbar, prompt: "Songs, artists, albums")
@@ -53,6 +59,16 @@ struct ContentView: View {
                     Label("Import Music", systemImage: "plus.rectangle.on.folder")
                 }
                 .help("Import music files or folders")
+            }
+            ToolbarItem {
+                Button { showOptions.toggle() } label: {
+                    Label("Playback Options", systemImage: "slider.horizontal.3")
+                }
+                .help("Speed, balance, sleep timer, A-B repeat, bookmarks")
+                .popover(isPresented: $showOptions, arrowEdge: .bottom) {
+                    PlaybackOptionsView()
+                        .themed(ui.theme, accent: accent)
+                }
             }
             ToolbarItem {
                 Button { ui.showQueue.toggle() } label: {
@@ -88,6 +104,7 @@ struct ContentView: View {
             }
             Button("Cancel", role: .cancel) { ui.renamingPlaylistID = nil }
         }
+        .tracksWindowVisibility()
     }
 
     @ViewBuilder
@@ -97,6 +114,31 @@ struct ContentView: View {
             SongsView(search: search)
         case .albums:
             AlbumsView(search: search)
+        case .recentlyPlayed:
+            SmartListView(
+                title: "Recently Played", subtitle: "Your last 100 songs, newest first.",
+                systemImage: "clock", tracks: library.recentlyPlayed, search: search,
+                emptyMessage: "Songs appear here once you've listened to at least half of them."
+            )
+        case .mostPlayed:
+            SmartListView(
+                title: "Most Played", subtitle: "Your top 100 songs by play count.",
+                systemImage: "flame", tracks: library.mostPlayed, search: search,
+                emptyMessage: "Play some music and your favourites will show up here."
+            )
+        case .leastPlayed:
+            SmartListView(
+                title: "Least Played", subtitle: "Never-played songs first, then the rarely played.",
+                systemImage: "tortoise", tracks: library.leastPlayed, search: search,
+                emptyMessage: "Your library is empty."
+            )
+        case .duplicates:
+            SmartListView(
+                title: "Duplicates",
+                subtitle: "Same title and artist, within 2 seconds in length. Right-click → Remove from Library to delete extras.",
+                systemImage: "doc.on.doc", tracks: library.duplicates, search: search,
+                emptyMessage: "No duplicate songs found."
+            )
         case .playlist(let id):
             if let playlist = library.playlist(id) {
                 PlaylistView(playlist: playlist, search: search)
@@ -128,6 +170,10 @@ struct Sidebar: View {
             Section {
                 Label("Songs", systemImage: "music.note").tag(SidebarItem.songs)
                 Label("Albums", systemImage: "square.stack").tag(SidebarItem.albums)
+                Label("Recently Played", systemImage: "clock").tag(SidebarItem.recentlyPlayed)
+                Label("Most Played", systemImage: "flame").tag(SidebarItem.mostPlayed)
+                Label("Least Played", systemImage: "tortoise").tag(SidebarItem.leastPlayed)
+                Label("Duplicates", systemImage: "doc.on.doc").tag(SidebarItem.duplicates)
             } header: {
                 sectionHeader(pal.isRetro ? "LIBRARY" : "Library")
             }

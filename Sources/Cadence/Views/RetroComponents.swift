@@ -171,6 +171,7 @@ struct Marquee: View {
     var font: Font = Retro.lcd(13)
     var color: Color = Retro.lcdGreen
     @State private var textWidth: CGFloat = 0
+    @Environment(\.visualsActive) private var visualsActive
 
     private var label: some View {
         Text(text).font(font).glow(color, radius: 2.5).lineLimit(1).fixedSize()
@@ -182,7 +183,7 @@ struct Marquee: View {
             if textWidth <= w {
                 label.frame(width: w, alignment: .leading)
             } else {
-                TimelineView(.animation(minimumInterval: 1 / 30)) { tl in
+                TimelineView(.animation(minimumInterval: 1 / 30, paused: !visualsActive)) { tl in
                     let gap: CGFloat = 48
                     let cycle = Double(textWidth + gap)
                     let offset = (tl.date.timeIntervalSinceReferenceDate * 28).truncatingRemainder(dividingBy: cycle)
@@ -206,9 +207,10 @@ struct Marquee: View {
 struct SpectrumView: View {
     let analyzer: Analyzer
     var segments = 9
+    @Environment(\.visualsActive) private var visualsActive
 
     var body: some View {
-        TimelineView(.animation(minimumInterval: 1 / 30)) { tl in
+        TimelineView(.animation(minimumInterval: 1 / 30, paused: !visualsActive)) { tl in
             let bands = analyzer.readBands()
             Canvas { gc, size in
                 _ = tl.date
@@ -236,9 +238,10 @@ struct SpectrumView: View {
 struct VUMeter: View {
     let channel: String
     let level: () -> Float
+    @Environment(\.visualsActive) private var visualsActive
 
     var body: some View {
-        TimelineView(.animation(minimumInterval: 1 / 30)) { tl in
+        TimelineView(.animation(minimumInterval: 1 / 30, paused: !visualsActive)) { tl in
             let v = Double(level())
             Canvas { gc, size in
                 _ = tl.date
@@ -505,9 +508,10 @@ struct CassetteWindow: View {
 struct ReelsView: View {
     let progress: Double
     let playing: Bool
+    @Environment(\.visualsActive) private var visualsActive
 
     var body: some View {
-        TimelineView(.animation(minimumInterval: 1 / 30, paused: !playing)) { tl in
+        TimelineView(.animation(minimumInterval: 1 / 30, paused: !playing || !visualsActive)) { tl in
             Canvas { gc, size in
                 let t = tl.date.timeIntervalSinceReferenceDate
                 let window = Path(

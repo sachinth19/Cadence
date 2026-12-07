@@ -99,6 +99,8 @@ struct LCDPanel: View {
                     VStack(alignment: .trailing, spacing: 3) {
                         Text(trackCounter).font(Retro.lcd(10)).glow(Retro.lcdGreen, radius: 2)
                         HStack(spacing: 6) {
+                            indicator("A-B", on: player.loopEnd != nil)
+                            indicator("SLP", on: player.sleepTimerActive)
                             indicator("SHUF", on: player.shuffle)
                             indicator(player.repeatMode == .one ? "RPT1" : "RPT", on: player.repeatMode != .off)
                         }

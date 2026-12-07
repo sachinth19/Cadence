@@ -9,6 +9,22 @@ struct Track: Identifiable, Codable, Hashable {
     var trackNumber: Int
     var duration: Double
     var artworkKey: String?
+    // Added in 0.10; optional so older library files still load.
+    var playCount: Int?
+    var lastPlayed: Date?
+    var dateAdded: Date?
+
+    var plays: Int { playCount ?? 0 }
+    var addedSortKey: Date { dateAdded ?? .distantPast }
+    var lastPlayedSortKey: Date { lastPlayed ?? .distantPast }
+    var format: String { url.pathExtension.uppercased() }
+}
+
+/// A saved position in a song.
+struct Bookmark: Identifiable, Codable, Hashable {
+    var id = UUID()
+    var trackID: UUID
+    var time: Double
 }
 
 struct Playlist: Identifiable, Codable, Hashable {
@@ -57,6 +73,10 @@ enum RepeatMode: String, Codable, CaseIterable {
 enum SidebarItem: Hashable {
     case songs
     case albums
+    case recentlyPlayed
+    case mostPlayed
+    case leastPlayed
+    case duplicates
     case playlist(UUID)
     case folder(UUID)
 }
