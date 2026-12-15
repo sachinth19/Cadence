@@ -3,6 +3,15 @@
 All notable changes to this project are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.11.0] - 2026-12-15
+
+### Added
+- Automatic updates: Cadence checks GitHub for a new version when it opens and shows what's new, with Update, Remind Me Later (asks again after 5 launches) and Cancel.
+- Settings window (⌘,) with update options, and Cadence → Check for Updates….
+
+### Changed
+- New app icon, shared with Cadence for Android.
+
 ## [0.10.0] - 2026-12-07
 
 ### Added

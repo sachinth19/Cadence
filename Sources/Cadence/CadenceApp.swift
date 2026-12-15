@@ -27,6 +27,7 @@ struct CadenceApp: App {
     @State private var equalizer: Equalizer
     @State private var player: Player
     @State private var ui: UIState
+    @State private var updater = Updater()
 
     init() {
         _ui = State(initialValue: UIState())
@@ -44,7 +45,9 @@ struct CadenceApp: App {
                 .environment(player)
                 .environment(equalizer)
                 .environment(ui)
+                .environment(updater)
                 .onAppear {
+                    updater.appLaunched()
                     player.onTrackPlayed = { [library] id in library.markPlayed(id) }
                     appDelegate.setOpenHandler { [library, player] urls in
                         Task { @MainActor in
@@ -66,7 +69,12 @@ struct CadenceApp: App {
                 }
         }
         .defaultSize(width: 1220, height: 820)
-        .commands { CadenceCommands(library: library, player: player, ui: ui) }
+        .commands { CadenceCommands(library: library, player: player, ui: ui, updater: updater) }
+
+        Settings {
+            SettingsView()
+                .environment(updater)
+        }
 
         Window("Equalizer", id: "equalizer") {
             EqualizerView()
@@ -104,6 +112,7 @@ struct CadenceCommands: Commands {
     let library: Library
     let player: Player
     let ui: UIState
+    let updater: Updater
     @Environment(\.openWindow) private var openWindow
 
     private func themeBinding(_ theme: AppTheme) -> Binding<Bool> {
@@ -111,6 +120,13 @@ struct CadenceCommands: Commands {
     }
 
     var body: some Commands {
+        CommandGroup(after: .appInfo) {
+            Button("Check for Updates…") {
+                openWindow(id: "main")
+                updater.checkNow()
+            }
+        }
+
         CommandGroup(before: .toolbar) {
             ForEach(AppTheme.allCases) { theme in
                 Toggle(theme.title, isOn: themeBinding(theme))

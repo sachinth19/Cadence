@@ -5,6 +5,7 @@ struct ContentView: View {
     @Environment(Library.self) private var library
     @Environment(Player.self) private var player
     @Environment(UIState.self) private var ui
+    @Environment(Updater.self) private var updater
     @State private var search = ""
     @State private var showOptions = false
 
@@ -103,6 +104,10 @@ struct ContentView: View {
                 ui.renamingPlaylistID = nil
             }
             Button("Cancel", role: .cancel) { ui.renamingPlaylistID = nil }
+        }
+        .sheet(isPresented: Binding(get: { updater.isPromptShown }, set: { updater.isPromptShown = $0 })) {
+            UpdatePromptView()
+                .interactiveDismissDisabled()
         }
         .tracksWindowVisibility()
     }

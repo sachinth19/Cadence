@@ -23,10 +23,11 @@
 - Live spectrum visualizer
 - Themes: Terminal, Pitch Black, Normal, Retro Deck, Synthwave; custom accent colours
 - Floating mini player, menu bar player, media keys and Now Playing
+- Built-in updates from GitHub Releases
 
 ## Install
 
-Download the latest build from [Releases](../../releases/latest), unzip, and move `Cadence.app` to Applications.
+Download the latest build from [Releases](../../releases/latest), unzip, and move `Cadence.app` to Applications. From then on, Cadence updates itself.
 
 Cadence is not notarized. On first launch, right-click the app and choose **Open**, or run:
 
