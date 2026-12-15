@@ -1,0 +1,658 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cadence: a local music player for Mac and Android</title>
+<meta name="description" content="Cadence plays the music files you own, with folders, a 32-band and parametric equalizer, a live visualizer and five themes. Free and open source for macOS and Android.">
+<meta property="og:title" content="Cadence">
+<meta property="og:description" content="A local music player for Mac and Android. Free and open source.">
+<meta property="og:image" content="https://sachinth19.github.io/Cadence/icon.png">
+<meta name="theme-color" content="#000000">
+<link rel="icon" type="image/png" href="icon.png">
+<link rel="apple-touch-icon" href="icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=Martian+Mono:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --black: #000000;
+    --ink: #e6f4ea;
+    --muted: #86a091;
+    --line: #13261b;
+    --panel: #050d08;
+    --green: #5cff86;
+    --teal: #2ee6c5;
+    --cyan: #40ebff;
+    --purple: #9b5cff;
+    --pink: #ff3a9e;
+    --amber: #ffb32e;
+    --mono: "Martian Mono", ui-monospace, Menlo, monospace;
+    --sans: "IBM Plex Sans", system-ui, -apple-system, sans-serif;
+    --measure: 68ch;
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body {
+    margin: 0;
+    background: var(--black);
+    color: var(--ink);
+    font: 400 17px/1.6 var(--sans);
+    -webkit-font-smoothing: antialiased;
+  }
+  a { color: var(--green); text-underline-offset: 3px; }
+  a:hover { color: var(--teal); }
+  :focus-visible { outline: 2px solid var(--cyan); outline-offset: 3px; border-radius: 4px; }
+  code, kbd { font-family: var(--mono); font-size: .82em; }
+  .wrap { width: min(1120px, 100% - 40px); margin-inline: auto; }
+
+  /* ---------- top bar ---------- */
+  .top {
+    position: sticky; top: 0; z-index: 10;
+    background: rgba(0,0,0,.82);
+    backdrop-filter: blur(10px);
+    border-bottom: 1px solid var(--line);
+  }
+  .top .wrap { display: flex; align-items: center; gap: 28px; height: 60px; }
+  .brand { display: flex; align-items: center; gap: 10px; text-decoration: none; color: var(--ink); font: 800 15px var(--mono); }
+  .brand img { width: 28px; height: 28px; border-radius: 7px; }
+  .brand span { color: var(--green); }
+  .top nav { display: flex; gap: 22px; margin-left: auto; font: 400 13px var(--mono); }
+  .top nav a { color: var(--muted); text-decoration: none; }
+  .top nav a:hover { color: var(--green); }
+
+  /* ---------- hero ---------- */
+  .hero { position: relative; overflow: hidden; padding: 72px 0 0; }
+  .hero-grid { display: grid; grid-template-columns: 1.15fr .85fr; gap: 48px; align-items: center; }
+  .hero h1 {
+    margin: 0 0 20px;
+    font: 800 clamp(44px, 7.4vw, 92px)/.95 var(--mono);
+    letter-spacing: -.045em;
+    background: linear-gradient(100deg, var(--green) 0%, var(--teal) 30%, var(--cyan) 52%, var(--purple) 74%, var(--pink) 100%);
+    -webkit-background-clip: text; background-clip: text; color: transparent;
+  }
+  .hero h1 .prompt { -webkit-text-fill-color: var(--muted); color: var(--muted); margin-right: .18em; font-weight: 400; }
+  .lede { max-width: 46ch; font-size: 20px; color: #c9dccf; margin: 0 0 30px; }
+  .cta { display: flex; flex-wrap: wrap; gap: 12px; margin-bottom: 14px; }
+  .btn {
+    display: inline-flex; align-items: center; gap: 10px;
+    padding: 13px 20px; border-radius: 12px;
+    font: 600 14px var(--mono); text-decoration: none;
+    border: 1px solid transparent; transition: transform .15s ease, box-shadow .15s ease;
+  }
+  .btn svg { width: 18px; height: 18px; flex: none; }
+  .btn-mac { background: var(--green); color: #032010; box-shadow: 0 0 0 0 rgba(92,255,134,.0); }
+  .btn-android { background: var(--teal); color: #03211b; }
+  .btn:hover { transform: translateY(-1px); color: #02140a; box-shadow: 0 8px 30px -8px currentColor; }
+  .btn-ghost { border-color: #23402f; color: var(--ink); }
+  .btn-ghost:hover { border-color: var(--green); color: var(--green); box-shadow: none; }
+  .btn small { font-weight: 400; opacity: .75; }
+  .meta-line { color: var(--muted); font-size: 14px; margin: 0; }
+
+  .icon-stage { position: relative; display: grid; place-items: center; }
+  .icon-stage::before {
+    content: ""; position: absolute; width: 78%; aspect-ratio: 1;
+    background: radial-gradient(circle, rgba(46,230,197,.45), rgba(155,92,255,.18) 45%, transparent 70%);
+    filter: blur(30px);
+  }
+  .icon-stage img { position: relative; width: min(340px, 80%); border-radius: 22%; box-shadow: 0 30px 80px -30px rgba(92,255,134,.55); }
+
+  /* terminal session */
+  .term {
+    margin-top: 56px;
+    border: 1px solid var(--line); border-radius: 14px;
+    background: var(--panel);
+    font: 400 14px/1.75 var(--mono);
+    overflow: hidden;
+  }
+  .term-body { padding: 18px 22px 8px; min-height: 140px; }
+  .term .cmd { color: var(--ink); }
+  .term .cmd::before { content: "$ "; color: var(--green); }
+  .term .out { color: var(--muted); white-space: pre-wrap; }
+  .term .out b { color: var(--green); font-weight: 600; }
+  .term .out i { color: var(--teal); font-style: normal; font-weight: 600; }
+  .cursor { display: inline-block; width: .6em; height: 1.1em; background: var(--green); vertical-align: -2px; animation: blink 1s steps(1) infinite; }
+  @keyframes blink { 50% { opacity: 0; } }
+
+  /* spectrum */
+  .spectrum { display: flex; align-items: flex-end; gap: 3px; height: 92px; padding: 0 22px 18px; }
+  .spectrum span {
+    flex: 1; height: 100%; border-radius: 3px 3px 1px 1px;
+    background: var(--c);
+    transform-origin: bottom; transform: scaleY(var(--h));
+    opacity: .9;
+    animation: bounce var(--d) ease-in-out var(--delay) infinite alternate;
+  }
+  @keyframes bounce { from { transform: scaleY(var(--h)); } to { transform: scaleY(var(--h2)); } }
+
+  /* ---------- sections ---------- */
+  section { padding: 96px 0 0; }
+  h2 {
+    font: 800 clamp(28px, 4vw, 40px)/1.1 var(--mono);
+    letter-spacing: -.03em; margin: 0 0 12px;
+  }
+  h2 .hash { color: var(--muted); font-weight: 400; }
+  .intro { color: var(--muted); max-width: var(--measure); margin: 0 0 40px; }
+
+  /* features: groups, each in its theme colour */
+  .groups { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 40px 48px; }
+  .group h3 { font: 600 16px var(--mono); margin: 0 0 12px; color: var(--c); display: flex; align-items: center; gap: 10px; }
+  .group h3::before { content: ""; width: 10px; height: 10px; border-radius: 3px; background: var(--c); box-shadow: 0 0 14px var(--c); }
+  .group ul { list-style: none; margin: 0; padding: 0 0 0 20px; border-left: 1px solid color-mix(in srgb, var(--c) 35%, transparent); }
+  .group li { padding: 5px 0; color: #cfe2d5; }
+  .group li em { font-style: normal; color: var(--muted); font-size: 14px; }
+
+  .formats { margin-top: 56px; display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 14px 24px; align-items: center; font-size: 15px; }
+  .formats dt { font: 600 13px var(--mono); color: var(--muted); }
+  .formats dd { margin: 0; display: flex; flex-wrap: wrap; gap: 8px; }
+  .chip { font: 400 12px var(--mono); padding: 4px 10px; border-radius: 999px; border: 1px solid #23402f; color: var(--ink); }
+
+  /* themes */
+  .themes { display: grid; grid-template-columns: repeat(5, 1fr); gap: 16px; }
+  .theme figcaption { font: 600 13px var(--mono); margin-top: 10px; }
+  .theme figcaption span { display: block; font: 400 13px var(--sans); color: var(--muted); }
+  figure.theme { margin: 0; min-width: 0; }
+  .swatch { height: 150px; border-radius: 12px; position: relative; overflow: hidden; border: 1px solid rgba(255,255,255,.08); }
+  .swatch .bars { position: absolute; left: 14px; right: 14px; bottom: 14px; height: 46px; display: flex; gap: 3px; align-items: flex-end; }
+  .swatch .bars i { flex: 1; border-radius: 2px; }
+  .swatch .label { position: absolute; left: 14px; top: 12px; font: 600 11px var(--mono); }
+  .sw-retro { background: linear-gradient(90deg, #4a2a12 0 9%, transparent 9% 91%, #4a2a12 91%), linear-gradient(#d9d9d4, #a9a9a3); }
+  .sw-retro .lcd { position: absolute; left: 18%; right: 18%; top: 30px; height: 52px; border-radius: 6px; background: #062012; box-shadow: inset 0 0 0 2px #000; color: #8dffa0; font: 600 13px var(--mono); padding: 8px; text-shadow: 0 0 6px #5cff86; }
+  .sw-retro .bars i { background: #ffb32e; box-shadow: 0 0 6px #ffb32e; }
+  .sw-black { background: #000; }
+  .sw-black .label { color: #fff; }
+  .sw-black .bars i { background: #fff; }
+  .sw-normal { background: linear-gradient(#f4f5f7, #e3e6ea); }
+  .sw-normal .label { color: #1d1d1f; }
+  .sw-normal .bars i { background: #0a84ff; }
+  .sw-synth { background:
+      repeating-linear-gradient(90deg, rgba(255,58,158,.25) 0 1px, transparent 1px 22px),
+      linear-gradient(#2a0a44 0 45%, #12051f 45%); }
+  .sw-synth::before { content: ""; position: absolute; left: 50%; top: 18%; width: 64px; height: 64px; margin-left: -32px; border-radius: 50%; background: linear-gradient(#ffcc4d, #ff3a9e); }
+  .sw-synth .label { color: #ff3a9e; text-shadow: 0 0 8px #ff3a9e; }
+  .sw-synth .bars i:nth-child(3n+1) { background: #ff3a9e; } .sw-synth .bars i:nth-child(3n+2) { background: #9b5cff; } .sw-synth .bars i:nth-child(3n) { background: #40ebff; }
+  .sw-term { background: repeating-linear-gradient(#001a08 0 2px, #000d04 2px 4px); }
+  .sw-term .label { color: #5cff86; text-shadow: 0 0 6px #5cff86; }
+  .sw-term .bars i { background: #5cff86; box-shadow: 0 0 6px #5cff86; }
+
+  /* downloads */
+  .downloads { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 24px; }
+  .platform {
+    border-radius: 18px; padding: 28px;
+    background: linear-gradient(160deg, color-mix(in srgb, var(--c) 14%, #000) 0%, #030805 60%);
+    border: 1px solid color-mix(in srgb, var(--c) 35%, #000);
+  }
+  .platform h3 { font: 800 24px var(--mono); margin: 0 0 4px; letter-spacing: -.02em; }
+  .platform .req { color: var(--muted); margin: 0 0 22px; font-size: 15px; }
+  .platform .btn { background: var(--c); color: #02140c; }
+  .platform .facts { font: 400 13px var(--mono); color: var(--muted); margin: 14px 0 22px; min-height: 1.6em; }
+  .platform h4 { font: 600 14px var(--mono); margin: 0 0 8px; }
+  .platform ol { margin: 0; padding-left: 20px; color: #cfe2d5; font-size: 15px; }
+  .platform ol li { padding: 3px 0; }
+  .copy { display: flex; align-items: center; gap: 8px; margin: 8px 0 4px; background: #000; border: 1px solid var(--line); border-radius: 8px; padding: 8px 8px 8px 12px; }
+  .copy code { flex: 1; min-width: 0; overflow-x: auto; white-space: nowrap; color: var(--green); scrollbar-width: thin; }
+  .copy button { font: 600 11px var(--mono); background: #10261a; color: var(--ink); border: 0; border-radius: 6px; padding: 6px 10px; cursor: pointer; }
+  .copy button:hover { background: #18402a; }
+
+  /* changelog */
+  .tabs { display: flex; gap: 8px; margin-bottom: 28px; }
+  .tabs button {
+    font: 600 13px var(--mono); padding: 9px 16px; border-radius: 999px; cursor: pointer;
+    background: transparent; color: var(--muted); border: 1px solid #23402f;
+  }
+  .tabs button[aria-selected="true"] { background: var(--c); color: #02140c; border-color: var(--c); }
+  .release { display: grid; grid-template-columns: 170px 1fr; gap: 24px; padding: 26px 0; border-top: 1px solid var(--line); }
+  .release:first-child { border-top: 0; padding-top: 0; }
+  .release .ver { font: 800 20px var(--mono); color: var(--c); }
+  .release .date { font: 400 13px var(--mono); color: var(--muted); margin-top: 2px; }
+  .release .latest { display: inline-block; margin-top: 8px; font: 600 11px var(--mono); color: #02140c; background: var(--c); border-radius: 999px; padding: 2px 9px; }
+  .notes { max-width: var(--measure); }
+  .notes h4 { font: 600 14px var(--mono); margin: 14px 0 6px; color: var(--ink); }
+  .notes h4:first-child { margin-top: 0; }
+  .notes ul { margin: 0; padding-left: 20px; }
+  .notes li { padding: 2px 0; color: #cfe2d5; }
+  .notes p { margin: 0 0 6px; color: #cfe2d5; }
+  .notes code { color: var(--green); }
+  .status { color: var(--muted); font: 400 14px var(--mono); }
+
+  /* source */
+  .source { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 24px; }
+  .repo { border: 1px solid var(--line); border-radius: 14px; padding: 22px 24px; background: var(--panel); }
+  .repo h3 { margin: 0 0 6px; font: 600 16px var(--mono); }
+  .repo p { margin: 0 0 14px; color: var(--muted); font-size: 15px; }
+
+  footer { margin-top: 110px; border-top: 1px solid var(--line); padding: 30px 0 46px; color: var(--muted); font-size: 14px; }
+  footer .wrap { display: flex; flex-wrap: wrap; gap: 14px 28px; align-items: center; }
+  footer .brand { font-size: 13px; }
+
+  @media (max-width: 900px) {
+    .hero-grid { grid-template-columns: 1fr; }
+    .icon-stage { order: -1; }
+    .icon-stage img { width: 180px; }
+    .themes { grid-template-columns: repeat(2, 1fr); }
+    .downloads, .source { grid-template-columns: minmax(0, 1fr); }
+    .formats { grid-template-columns: minmax(0, 1fr); gap: 6px; }
+    .formats dd { margin-bottom: 10px; }
+    .platform { padding: 22px; }
+    .release { grid-template-columns: 1fr; gap: 10px; }
+    .top nav { display: none; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .spectrum span, .cursor { animation: none; }
+    .btn { transition: none; }
+    html { scroll-behavior: auto; }
+  }
+</style>
+</head>
+<body>
+
+<header class="top">
+  <div class="wrap">
+    <a class="brand" href="#top"><img src="icon.png" alt=""><span>&gt;</span> cadence</a>
+    <nav aria-label="Sections">
+      <a href="#features">Features</a>
+      <a href="#themes">Themes</a>
+      <a href="#download">Download</a>
+      <a href="#changelog">Changelog</a>
+      <a href="#source">Source</a>
+    </nav>
+  </div>
+</header>
+
+<main id="top">
+  <section class="hero" aria-labelledby="title">
+    <div class="wrap">
+      <div class="hero-grid">
+        <div>
+          <h1 id="title"><span class="prompt">&gt;</span>cadence</h1>
+          <p class="lede">A music player for the songs you actually own. Folders, a serious equalizer and a live visualizer, on your Mac and your Android phone.</p>
+          <div class="cta">
+            <a class="btn btn-mac" data-dl="mac" href="https://github.com/sachinth19/Cadence/releases/latest">
+              <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M16.4 12.6c0-2.5 2-3.6 2.1-3.7-1.2-1.7-3-1.9-3.6-2-1.5-.2-3 .9-3.8.9s-2-.9-3.3-.9C6 7 4.5 7.9 3.6 9.4 1.8 12.5 3.1 17 4.9 19.5c.9 1.2 1.9 2.6 3.2 2.5 1.3-.1 1.8-.8 3.3-.8s2 .8 3.3.8c1.4 0 2.2-1.2 3.1-2.5 1-1.4 1.4-2.8 1.4-2.9 0 0-2.8-1.1-2.8-4zM14 5.3c.7-.8 1.2-2 1-3.1-1 .1-2.2.7-2.9 1.5-.6.7-1.2 1.9-1 3 1.1.1 2.2-.6 2.9-1.4z"/></svg>
+              Download for Mac <small data-ver="mac"></small>
+            </a>
+            <a class="btn btn-android" data-dl="android" href="https://github.com/sachinth19/Cadence-Android/releases/latest">
+              <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M17.6 9.5l1.7-3a.4.4 0 0 0-.7-.4l-1.8 3.1A10.7 10.7 0 0 0 12 8.3c-1.7 0-3.3.3-4.8.9L5.4 6.1a.4.4 0 0 0-.7.4l1.7 3C3.6 11 1.8 13.8 1.5 17h21c-.3-3.2-2.1-6-4.9-7.5zM7 14.4a1 1 0 1 1 0-2 1 1 0 0 1 0 2zm10 0a1 1 0 1 1 0-2 1 1 0 0 1 0 2z"/></svg>
+              Download for Android <small data-ver="android"></small>
+            </a>
+          </div>
+          <p class="meta-line">Free and open source under the MIT license. No account, no ads, no streaming.</p>
+        </div>
+        <div class="icon-stage">
+          <img src="icon.png" alt="Cadence app icon: a green 3D music note with two sound waves">
+        </div>
+      </div>
+
+      <div class="term" role="img" aria-label="Terminal showing the current Cadence versions while music plays">
+        <div class="term-body" id="term">
+          <div class="cmd">cadence --version</div>
+          <div class="out">mac <b data-ver-plain="mac">0.11.0</b>    android <i data-ver-plain="android">0.1.0</i></div>
+          <div class="cmd">cadence play ~/Music<span class="cursor"></span></div>
+        </div>
+        <div class="spectrum" id="spectrum" aria-hidden="true"></div>
+      </div>
+    </div>
+  </section>
+
+  <section id="features" aria-labelledby="features-title">
+    <div class="wrap">
+      <h2 id="features-title"><span class="hash">#</span> What it does</h2>
+      <p class="intro">Both apps share the same features and the same look. Point Cadence at your music folders and it keeps up as you add or remove songs.</p>
+
+      <div class="groups">
+        <div class="group" style="--c: var(--green)">
+          <h3>Library</h3>
+          <ul>
+            <li>Songs, albums, playlists and folders</li>
+            <li>Play just one folder when you want to</li>
+            <li>Search, sort and filter by format</li>
+            <li>Recently, Most and Least Played</li>
+            <li>Duplicate finder</li>
+            <li>New and deleted files picked up automatically</li>
+          </ul>
+        </div>
+        <div class="group" style="--c: var(--teal)">
+          <h3>Playback</h3>
+          <ul>
+            <li>Up Next queue you can reorder, plus Play Next</li>
+            <li>Speed from 0.5× to 2× without changing pitch</li>
+            <li>Sleep timer, A-B repeat and bookmarks</li>
+            <li>10-second skip, shuffle and repeat</li>
+            <li>Balance and a peak limiter</li>
+          </ul>
+        </div>
+        <div class="group" style="--c: var(--amber)">
+          <h3>Sound</h3>
+          <ul>
+            <li>10-band and 32-band graphic equalizer</li>
+            <li>Parametric EQ with type, frequency, gain and Q</li>
+            <li>Live frequency-response curve</li>
+            <li>13 presets, preamp and bass boost</li>
+          </ul>
+        </div>
+        <div class="group" style="--c: var(--pink)">
+          <h3>Look</h3>
+          <ul>
+            <li>Five themes, from a walnut hi-fi deck to a green terminal</li>
+            <li>Your own accent colour</li>
+            <li>Live spectrum visualizer</li>
+            <li>Player tinted with the album's colours <em>(Mac)</em></li>
+          </ul>
+        </div>
+        <div class="group" style="--c: var(--purple)">
+          <h3>On your Mac</h3>
+          <ul>
+            <li>Media keys and Now Playing in Control Center</li>
+            <li>Menu bar player and a floating mini player</li>
+            <li>Open songs straight from Finder</li>
+            <li>Updates itself when a new version is out</li>
+          </ul>
+        </div>
+        <div class="group" style="--c: var(--cyan)">
+          <h3>On your phone</h3>
+          <ul>
+            <li>Notification and lock screen controls</li>
+            <li>Headset buttons</li>
+            <li>Mini player</li>
+            <li>Plays Ogg Vorbis and Opus too</li>
+          </ul>
+        </div>
+      </div>
+
+      <dl class="formats">
+        <dt>Mac plays</dt>
+        <dd><span class="chip">FLAC</span><span class="chip">ALAC</span><span class="chip">WAV</span><span class="chip">AIFF</span><span class="chip">MP3</span><span class="chip">AAC</span></dd>
+        <dt>Android plays</dt>
+        <dd><span class="chip">FLAC</span><span class="chip">WAV</span><span class="chip">MP3</span><span class="chip">AAC</span><span class="chip">Ogg Vorbis</span><span class="chip">Opus</span></dd>
+      </dl>
+    </div>
+  </section>
+
+  <section id="themes" aria-labelledby="themes-title">
+    <div class="wrap">
+      <h2 id="themes-title"><span class="hash">#</span> Five themes</h2>
+      <p class="intro">Switch any time. The Mac app starts in Retro Deck, the Android app in Pitch Black.</p>
+      <div class="themes">
+        <figure class="theme">
+          <div class="swatch sw-retro"><div class="lcd">02:47 ▶</div><div class="bars"></div></div>
+          <figcaption>Retro Deck<span>Walnut, brushed aluminium, VU meters</span></figcaption>
+        </figure>
+        <figure class="theme">
+          <div class="swatch sw-black"><div class="label">Pitch Black</div><div class="bars"></div></div>
+          <figcaption>Pitch Black<span>True black for OLED screens</span></figcaption>
+        </figure>
+        <figure class="theme">
+          <div class="swatch sw-normal"><div class="label">Normal</div><div class="bars"></div></div>
+          <figcaption>Normal<span>Follows light or dark mode</span></figcaption>
+        </figure>
+        <figure class="theme">
+          <div class="swatch sw-synth"><div class="label">Synthwave</div><div class="bars"></div></div>
+          <figcaption>Synthwave<span>Neon pink and cyan, sunset grid</span></figcaption>
+        </figure>
+        <figure class="theme">
+          <div class="swatch sw-term"><div class="label">&gt; terminal_</div><div class="bars"></div></div>
+          <figcaption>Terminal<span>Green phosphor and scanlines</span></figcaption>
+        </figure>
+      </div>
+    </div>
+  </section>
+
+  <section id="download" aria-labelledby="download-title">
+    <div class="wrap">
+      <h2 id="download-title"><span class="hash">#</span> Download</h2>
+      <p class="intro">Each button gets the newest release straight from GitHub.</p>
+      <div class="downloads">
+        <article class="platform" style="--c: var(--green)">
+          <h3>Mac</h3>
+          <p class="req">macOS 14 Sonoma or later. Apple silicon and Intel.</p>
+          <a class="btn" data-dl="mac" href="https://github.com/sachinth19/Cadence/releases/latest">Download Cadence.zip</a>
+          <p class="facts" data-facts="mac">Checking the latest release</p>
+          <h4>Install</h4>
+          <ol>
+            <li>Unzip and drag <strong>Cadence</strong> into Applications.</li>
+            <li>The first time, right-click Cadence and choose <strong>Open</strong>. Cadence isn't notarized by Apple, so macOS asks once. Or run:</li>
+          </ol>
+          <div class="copy"><code>xattr -dr com.apple.quarantine /Applications/Cadence.app</code><button type="button" data-copy>Copy</button></div>
+          <ol start="3"><li>From then on, Cadence tells you when an update is ready.</li></ol>
+        </article>
+        <article class="platform" style="--c: var(--teal)">
+          <h3>Android</h3>
+          <p class="req">Android 8.0 or later.</p>
+          <a class="btn" data-dl="android" href="https://github.com/sachinth19/Cadence-Android/releases/latest">Download Cadence.apk</a>
+          <p class="facts" data-facts="android">Checking the latest release</p>
+          <h4>Install</h4>
+          <ol>
+            <li>Open the downloaded APK on your phone.</li>
+            <li>If Android asks, allow installs from your browser or Files app.</li>
+            <li>Open Cadence and choose the folders that hold your music.</li>
+          </ol>
+        </article>
+      </div>
+    </div>
+  </section>
+
+  <section id="changelog" aria-labelledby="changelog-title">
+    <div class="wrap">
+      <h2 id="changelog-title"><span class="hash">#</span> Changelog</h2>
+      <p class="intro">Every release, newest first, read live from GitHub.</p>
+      <div class="tabs" role="tablist" aria-label="Platform">
+        <button type="button" role="tab" id="tab-mac" aria-controls="log" aria-selected="true" data-tab="mac" style="--c: var(--green)">Mac</button>
+        <button type="button" role="tab" id="tab-android" aria-controls="log" aria-selected="false" data-tab="android" style="--c: var(--teal)">Android</button>
+      </div>
+      <div id="log" role="tabpanel" aria-labelledby="tab-mac" aria-live="polite"><p class="status">Loading releases</p></div>
+    </div>
+  </section>
+
+  <section id="source" aria-labelledby="source-title">
+    <div class="wrap">
+      <h2 id="source-title"><span class="hash">#</span> Source</h2>
+      <p class="intro">Cadence is open source under the MIT license. Read the code, file an issue, or build it yourself.</p>
+      <div class="source">
+        <div class="repo">
+          <h3><a href="https://github.com/sachinth19/Cadence">sachinth19/Cadence</a></h3>
+          <p>Mac app in Swift and SwiftUI.</p>
+          <div class="copy"><code>git clone https://github.com/sachinth19/Cadence.git</code><button type="button" data-copy>Copy</button></div>
+        </div>
+        <div class="repo">
+          <h3><a href="https://github.com/sachinth19/Cadence-Android">sachinth19/Cadence-Android</a></h3>
+          <p>Android app in Kotlin and Jetpack Compose.</p>
+          <div class="copy"><code>git clone https://github.com/sachinth19/Cadence-Android.git</code><button type="button" data-copy>Copy</button></div>
+        </div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <a class="brand" href="#top"><img src="icon.png" alt=""><span>&gt;</span> cadence</a>
+    <span>Made by <a href="https://github.com/sachinth19">sachinth19</a>. MIT license.</span>
+  </div>
+</footer>
+
+<script>
+(() => {
+  const repos = {
+    mac: { repo: "sachinth19/Cadence", asset: /\.zip$/i, color: "var(--green)" },
+    android: { repo: "sachinth19/Cadence-Android", asset: /\.apk$/i, color: "var(--teal)" },
+  };
+  const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+  /* ---------- spectrum: one colourful band across the theme palette ---------- */
+  const palette = ["#5cff86", "#2ee6c5", "#40ebff", "#9b5cff", "#ff3a9e", "#ffb32e"];
+  const mix = (a, b, t) => {
+    const p = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
+    const [x, y] = [p(a), p(b)];
+    return `rgb(${x.map((v, i) => Math.round(v + (y[i] - v) * t)).join(",")})`;
+  };
+  const colorAt = (t) => {
+    const s = t * (palette.length - 1), i = Math.min(Math.floor(s), palette.length - 2);
+    return mix(palette[i], palette[i + 1], s - i);
+  };
+  const spectrum = document.getElementById("spectrum");
+  const count = innerWidth < 600 ? 40 : 72;
+  for (let i = 0; i < count; i++) {
+    const t = i / (count - 1);
+    const shape = 0.25 + 0.6 * Math.exp(-Math.pow((t - 0.22) / 0.25, 2)) + 0.25 * Math.exp(-Math.pow((t - 0.7) / 0.2, 2));
+    const bar = document.createElement("span");
+    const lo = Math.max(0.08, shape * (0.35 + Math.random() * 0.3));
+    const hi = Math.min(1, shape * (0.85 + Math.random() * 0.35));
+    bar.style.cssText = `--c:${colorAt(t)};--h:${lo.toFixed(2)};--h2:${hi.toFixed(2)};--d:${(0.32 + Math.random() * 0.5).toFixed(2)}s;--delay:-${(Math.random()).toFixed(2)}s`;
+    spectrum.appendChild(bar);
+  }
+
+  /* ---------- theme swatch bars ---------- */
+  document.querySelectorAll(".swatch .bars").forEach((el) => {
+    for (let i = 0; i < 16; i++) {
+      const b = document.createElement("i");
+      b.style.height = `${18 + Math.round(70 * Math.abs(Math.sin(i * 1.7 + el.parentElement.className.length)))}%`;
+      el.appendChild(b);
+    }
+  });
+
+  /* ---------- copy buttons ---------- */
+  document.querySelectorAll("[data-copy]").forEach((button) => {
+    button.addEventListener("click", async () => {
+      const text = button.previousElementSibling.textContent;
+      try { await navigator.clipboard.writeText(text); button.textContent = "Copied"; }
+      catch { button.textContent = "Select and copy"; }
+      setTimeout(() => (button.textContent = "Copy"), 1600);
+    });
+  });
+
+  /* ---------- releases ---------- */
+  const escapeHTML = (s) => s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  const inline = (s) => escapeHTML(s)
+    .replace(/`([^`]+)`/g, "<code>$1</code>")
+    .replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>")
+    .replace(/\[([^\]]+)\]\((https?:[^)]+)\)/g, '<a href="$2">$1</a>');
+
+  // Changelog-style markdown: ### headings, - bullets, paragraphs. Install sections are skipped.
+  // Also understands notes pasted as plain text ("Added" on its own line, items below it).
+  const sectionWord = /^(added|changed|fixed|removed|deprecated|security|install)$/i;
+  function renderNotes(md) {
+    let html = "", list = false, skip = false, inSection = false;
+    const close = () => { if (list) { html += "</ul>"; list = false; } };
+    for (const raw of (md || "").split(/\r?\n/)) {
+      const line = raw.trim();
+      if (/^#{1,6}\s/.test(line) || sectionWord.test(line)) {
+        close();
+        const title = line.replace(/^#+\s*/, "");
+        skip = /install/i.test(title);
+        inSection = true;
+        if (!skip) html += `<h4>${inline(title)}</h4>`;
+        continue;
+      }
+      if (skip || !line || /^```/.test(line)) { continue; }
+      if (/^[-*]\s+/.test(line) || inSection) {
+        if (!list) { html += "<ul>"; list = true; }
+        html += `<li>${inline(line.replace(/^[-*]\s+/, ""))}</li>`;
+        continue;
+      } else {
+        close();
+        html += `<p>${inline(line)}</p>`;
+      }
+    }
+    close();
+    return html || "<p>No notes for this release.</p>";
+  }
+
+  const cache = {};
+  async function releases(key) {
+    if (!cache[key]) {
+      cache[key] = fetch(`https://api.github.com/repos/${repos[key].repo}/releases?per_page=30`, {
+        headers: { Accept: "application/vnd.github+json" },
+      }).then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); })
+        .then((list) => list.filter((r) => !r.draft && !r.prerelease));
+    }
+    return cache[key];
+  }
+
+  const fmtDate = (iso) => new Date(iso).toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" });
+  const fmtSize = (bytes) => `${(bytes / 1048576).toFixed(1)} MB`;
+
+  async function wireDownloads(key) {
+    try {
+      const [latest] = await releases(key);
+      if (!latest) return;
+      const asset = latest.assets.find((a) => repos[key].asset.test(a.name));
+      const version = latest.tag_name.replace(/^v/i, "");
+      document.querySelectorAll(`[data-ver="${key}"]`).forEach((el) => (el.textContent = `v${version}`));
+      document.querySelectorAll(`[data-ver-plain="${key}"]`).forEach((el) => (el.textContent = version));
+      if (asset) {
+        document.querySelectorAll(`[data-dl="${key}"]`).forEach((a) => (a.href = asset.browser_download_url));
+      }
+      const facts = document.querySelector(`[data-facts="${key}"]`);
+      facts.textContent = asset
+        ? `Version ${version}, released ${fmtDate(latest.published_at)}, ${fmtSize(asset.size)}`
+        : `Version ${version}, released ${fmtDate(latest.published_at)}. The download is still being built.`;
+    } catch {
+      const facts = document.querySelector(`[data-facts="${key}"]`);
+      facts.innerHTML = `Couldn't reach GitHub. The button opens the <a href="https://github.com/${repos[key].repo}/releases/latest">latest release page</a> instead.`;
+    }
+  }
+
+  const log = document.getElementById("log");
+  async function showLog(key) {
+    document.querySelectorAll("[data-tab]").forEach((b) => b.setAttribute("aria-selected", String(b.dataset.tab === key)));
+    log.setAttribute("aria-labelledby", `tab-${key}`);
+    log.style.setProperty("--c", repos[key].color);
+    log.innerHTML = '<p class="status">Loading releases</p>';
+    try {
+      const list = await releases(key);
+      if (!list.length) { log.innerHTML = '<p class="status">No releases yet.</p>'; return; }
+      log.innerHTML = list.map((r, i) => `
+        <article class="release">
+          <div>
+            <div class="ver"><a href="${r.html_url}" style="color:inherit;text-decoration:none">${escapeHTML(r.tag_name)}</a></div>
+            <div class="date">${fmtDate(r.published_at)}</div>
+            ${i === 0 ? '<span class="latest">Latest</span>' : ""}
+          </div>
+          <div class="notes">${renderNotes(r.body)}</div>
+        </article>`).join("");
+    } catch {
+      log.innerHTML = `<p class="status">Couldn't load the changelog from GitHub right now. See it on <a href="https://github.com/${repos[key].repo}/releases">GitHub Releases</a>.</p>`;
+    }
+  }
+
+  document.querySelectorAll("[data-tab]").forEach((b) => b.addEventListener("click", () => showLog(b.dataset.tab)));
+  document.querySelector(".tabs").addEventListener("keydown", (e) => {
+    if (e.key !== "ArrowRight" && e.key !== "ArrowLeft") return;
+    const tabs = [...document.querySelectorAll("[data-tab]")];
+    const next = tabs[(tabs.indexOf(document.activeElement) + 1) % tabs.length];
+    next.focus(); showLog(next.dataset.tab);
+  });
+
+  wireDownloads("mac");
+  wireDownloads("android");
+  showLog("mac");
+
+  /* ---------- the one orchestrated moment: type the terminal session ---------- */
+  if (!reduceMotion) {
+    const term = document.getElementById("term");
+    const rows = [...term.children];
+    rows.forEach((r) => (r.style.visibility = "hidden"));
+    const typeRow = (row, done) => {
+      const cursor = row.querySelector(".cursor");
+      const text = row.firstChild.nodeType === 3 ? row.firstChild.textContent : row.textContent;
+      row.style.visibility = "visible";
+      if (!row.classList.contains("cmd")) { setTimeout(done, 250); return; }
+      const node = row.firstChild;
+      node.textContent = "";
+      let i = 0;
+      const tick = () => {
+        node.textContent = text.slice(0, ++i);
+        if (i < text.length) setTimeout(tick, 38 + Math.random() * 40);
+        else setTimeout(done, 300);
+      };
+      if (cursor) row.appendChild(cursor);
+      tick();
+    };
+    let n = 0;
+    const next = () => { if (n < rows.length) typeRow(rows[n++], next); };
+    setTimeout(next, 400);
+  }
+})();
+</script>
+</body>
+</html>

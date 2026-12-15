@@ -4,7 +4,7 @@
 
 <h1 align="center">Cadence</h1>
 
-<p align="center">A native music player for macOS.</p>
+<p align="center">A native music player for macOS. Also available for <a href="https://github.com/sachinth19/Cadence-Android">Android</a>.<br><a href="https://sachinth19.github.io/Cadence/">sachinth19.github.io/Cadence</a></p>
 
 <p align="center">
   <img src="https://img.shields.io/badge/macOS-14%2B-000?logo=apple" alt="macOS 14+">
