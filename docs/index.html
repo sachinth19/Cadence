@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Cadence: a local music player for Mac and Android</title>
-<meta name="description" content="Cadence plays the music files you own, with folders, a 32-band and parametric equalizer, a live visualizer and five themes. Free and open source for macOS and Android.">
+<meta name="description" content="Cadence plays the music files you own, with folders, a 32-band and parametric equalizer, synced lyrics and six themes. Free and open source for macOS and Android.">
 <meta property="og:title" content="Cadence">
 <meta property="og:description" content="A local music player for Mac and Android. Free and open source.">
 <meta property="og:image" content="https://sachinth19.github.io/Cadence/icon.png">
@@ -13,7 +13,7 @@
 <link rel="apple-touch-icon" href="icon.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=Martian+Mono:wght@400;600;800&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=Martian+Mono:wght@400;600;800&family=Patrick+Hand&display=swap" rel="stylesheet">
 <style>
   :root {
     --black: #000000;
@@ -148,17 +148,34 @@
   .chip { font: 400 12px var(--mono); padding: 4px 10px; border-radius: 999px; border: 1px solid #23402f; color: var(--ink); }
 
   /* themes */
-  .themes { display: grid; grid-template-columns: repeat(5, 1fr); gap: 16px; }
+  .themes { display: grid; grid-template-columns: repeat(3, 1fr); gap: 28px 20px; }
   .theme figcaption { font: 600 13px var(--mono); margin-top: 10px; }
   .theme figcaption span { display: block; font: 400 13px var(--sans); color: var(--muted); }
   figure.theme { margin: 0; min-width: 0; }
-  .swatch { height: 150px; border-radius: 12px; position: relative; overflow: hidden; border: 1px solid rgba(255,255,255,.08); }
+  .swatch { height: 190px; border-radius: 12px; position: relative; overflow: hidden; border: 1px solid rgba(255,255,255,.08); }
   .swatch .bars { position: absolute; left: 14px; right: 14px; bottom: 14px; height: 46px; display: flex; gap: 3px; align-items: flex-end; }
   .swatch .bars i { flex: 1; border-radius: 2px; }
   .swatch .label { position: absolute; left: 14px; top: 12px; font: 600 11px var(--mono); }
-  .sw-retro { background: linear-gradient(90deg, #4a2a12 0 9%, transparent 9% 91%, #4a2a12 91%), linear-gradient(#d9d9d4, #a9a9a3); }
-  .sw-retro .lcd { position: absolute; left: 18%; right: 18%; top: 30px; height: 52px; border-radius: 6px; background: #062012; box-shadow: inset 0 0 0 2px #000; color: #8dffa0; font: 600 13px var(--mono); padding: 8px; text-shadow: 0 0 6px #5cff86; }
-  .sw-retro .bars i { background: #ffb32e; box-shadow: 0 0 6px #ffb32e; }
+  .sw-retro { background: repeating-linear-gradient(2deg, rgba(105,56,16,.16) 0 1px, transparent 1px 7px, rgba(255,235,200,.12) 7px 9px, transparent 9px 17px), linear-gradient(160deg, #dcb07a, #bd8a50); }
+  .sw-retro svg { position: absolute; left: -26px; top: 13px; width: 208px; height: 164px; overflow: visible; }
+  .sw-retro .disc { transform-box: fill-box; transform-origin: center; animation: turn 3.6s linear infinite; }
+  .sw-retro .lcd { position: absolute; right: 14px; bottom: 14px; width: 43%; padding: 8px 10px; border-radius: 6px; border: 2px solid #050706; background: linear-gradient(#0b2114, #04100a); color: #8cff9e; font: 600 13px/1.2 var(--mono); text-shadow: 0 0 6px rgba(140,255,158,.7); }
+  .sw-retro .lcd .bars { position: static; height: 24px; margin-top: 7px; gap: 2px; }
+  .sw-retro .bars i { border-radius: 0; background: linear-gradient(0deg, #8cff9e 0 15px, #ffb32e 15px 20px, #e83a1c 20px) bottom / 100% 24px no-repeat; -webkit-mask-image: repeating-linear-gradient(0deg, #000 0 3px, transparent 3px 4px); mask-image: repeating-linear-gradient(0deg, #000 0 3px, transparent 3px 4px); }
+  @keyframes turn { to { transform: rotate(360deg); } }
+  .sw-paper { color: #ebe6d8; font-family: "Patrick Hand", cursive; background: radial-gradient(rgba(255,250,235,.13) .8px, transparent 1.1px) 0 0 / 9px 9px, #1c1e22; }
+  .sw-paper svg { position: absolute; left: 14px; top: 12px; width: 84px; height: 84px; }
+  .sw-paper .song { position: absolute; left: 112px; right: 12px; top: 22px; font-size: 23px; line-height: 1.1; white-space: nowrap; }
+  .sw-paper .song svg { position: static; display: block; width: 112px; height: 8px; }
+  .sw-paper .song small { display: block; margin-top: 4px; font-size: 16px; color: #a9a597; }
+  .sw-paper .bars { height: 62px; align-items: center; }
+  .sw-paper .bars i { background: #8b887f; border-radius: 3px; }
+  .sw-paper .bars i:nth-child(-n+9) { background: #ff7d63; }
+  .sw-paper .bars::after { content: ""; position: absolute; left: 56.5%; top: 0; width: 11px; height: 11px; margin-left: -5.5px; border-radius: 50%; background: #ff7d63; }
+  .sw-paper .bars::before { content: ""; position: absolute; left: 56.5%; top: 4px; bottom: 0; width: 2px; margin-left: -1px; background: #ff7d63; }
+  .swatch .bars.live i { transform-origin: bottom; animation: sway var(--d) ease-in-out var(--delay) infinite alternate; }
+  .sw-paper .bars.live i { transform-origin: center; }
+  @keyframes sway { from { transform: scaleY(.45); } to { transform: scaleY(1); } }
   .sw-black { background: #000; }
   .sw-black .label { color: #fff; }
   .sw-black .bars i { background: #fff; }
@@ -229,7 +246,7 @@
     .hero-grid { grid-template-columns: 1fr; }
     .icon-stage { order: -1; }
     .icon-stage img { width: 180px; }
-    .themes { grid-template-columns: repeat(2, 1fr); }
+    .themes { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .downloads, .source { grid-template-columns: minmax(0, 1fr); }
     .formats { grid-template-columns: minmax(0, 1fr); gap: 6px; }
     .formats dd { margin-bottom: 10px; }
@@ -237,8 +254,9 @@
     .release { grid-template-columns: 1fr; gap: 10px; }
     .top nav { display: none; }
   }
+  @media (max-width: 560px) { .themes { grid-template-columns: minmax(0, 1fr); } }
   @media (prefers-reduced-motion: reduce) {
-    .spectrum span, .cursor { animation: none; }
+    .spectrum span, .cursor, .sw-retro .disc, .swatch .bars.live i { animation: none; }
     .btn { transition: none; }
     html { scroll-behavior: auto; }
   }
@@ -286,7 +304,7 @@
       <div class="term" role="img" aria-label="Terminal showing the current Cadence versions while music plays">
         <div class="term-body" id="term">
           <div class="cmd">cadence --version</div>
-          <div class="out">mac <b data-ver-plain="mac">0.11.0</b>    android <i data-ver-plain="android">0.1.0</i></div>
+          <div class="out">mac <b data-ver-plain="mac">0.12.0</b>    android <i data-ver-plain="android">0.2.0</i></div>
           <div class="cmd">cadence play ~/Music<span class="cursor"></span></div>
         </div>
         <div class="spectrum" id="spectrum" aria-hidden="true"></div>
@@ -297,53 +315,59 @@
   <section id="features" aria-labelledby="features-title">
     <div class="wrap">
       <h2 id="features-title"><span class="hash">#</span> What it does</h2>
-      <p class="intro">Both apps share the same features and the same look. Point Cadence at your music folders and it keeps up as you add or remove songs.</p>
+      <p class="intro">Both apps share the same features and the same look. Point Cadence at your music folders, and it keeps up as you add or remove songs and reopens right where you stopped.</p>
 
       <div class="groups">
         <div class="group" style="--c: var(--green)">
           <h3>Library</h3>
           <ul>
-            <li>Songs, albums, playlists and folders</li>
-            <li>Play just one folder when you want to</li>
+            <li>Songs, albums, artists, folders and favourites</li>
+            <li>Playlists, and smart playlists that fill themselves</li>
             <li>Search, sort and filter by format</li>
-            <li>Recently, Most and Least Played</li>
-            <li>Duplicate finder</li>
-            <li>New and deleted files picked up automatically</li>
+            <li>Edit song details and covers, without touching the files</li>
+            <li>Recently, Most and Least Played, plus your Year in Music</li>
+            <li>Duplicate finder, backup and restore</li>
           </ul>
         </div>
         <div class="group" style="--c: var(--teal)">
           <h3>Playback</h3>
           <ul>
+            <li>Synced lyrics from .lrc files or the song's tags</li>
+            <li>Crossfade, and even volume from song to song</li>
             <li>Up Next queue you can reorder, plus Play Next</li>
             <li>Speed from 0.5× to 2× without changing pitch</li>
             <li>Sleep timer, A-B repeat and bookmarks</li>
-            <li>10-second skip, shuffle and repeat</li>
             <li>Balance and a peak limiter</li>
           </ul>
         </div>
         <div class="group" style="--c: var(--amber)">
           <h3>Sound</h3>
           <ul>
-            <li>10-band and 32-band graphic equalizer</li>
-            <li>Parametric EQ with type, frequency, gain and Q</li>
-            <li>Live frequency-response curve</li>
-            <li>13 presets, preamp and bass boost</li>
+            <li>10-band, 32-band and parametric equalizer</li>
+            <li>Presets for every style, and your own saved ones</li>
+            <li>AutoEq corrections for your headphones</li>
+            <li>Bass, treble and automatic preamp</li>
+            <li>Lossless and Hi-Res playback</li>
+            <li>Bit-perfect mode that skips every effect</li>
           </ul>
         </div>
         <div class="group" style="--c: var(--pink)">
           <h3>Look</h3>
           <ul>
-            <li>Five themes, from a walnut hi-fi deck to a green terminal</li>
+            <li>Six themes, from a spinning record to chalk on dark paper</li>
+            <li>A song wave that moves with the music</li>
             <li>Your own accent colour</li>
-            <li>Live spectrum visualizer</li>
-            <li>Player tinted with the album's colours <em>(Mac)</em></li>
+            <li>Player tinted with the album's colours</li>
+            <li>Share the song you're playing as a picture</li>
           </ul>
         </div>
         <div class="group" style="--c: var(--purple)">
           <h3>On your Mac</h3>
           <ul>
-            <li>Media keys and Now Playing in Control Center</li>
+            <li>Now Playing window with a turntable and lyrics</li>
+            <li>Output matches each song's sample rate</li>
             <li>Menu bar player and a floating mini player</li>
+            <li>Media keys and Now Playing in Control Center</li>
             <li>Open songs straight from Finder</li>
             <li>Updates itself when a new version is out</li>
           </ul>
@@ -351,10 +375,12 @@
         <div class="group" style="--c: var(--cyan)">
           <h3>On your phone</h3>
           <ul>
-            <li>Notification and lock screen controls</li>
-            <li>Headset buttons</li>
-            <li>Mini player</li>
-            <li>Plays Ogg Vorbis and Opus too</li>
+            <li>Home screen widget and Android Auto</li>
+            <li>Notification, lock screen and headset controls</li>
+            <li>Swipe a song to play it next or queue it</li>
+            <li>Drag the mini player's line to move through a song</li>
+            <li>Ringtone maker</li>
+            <li>Tells you when an update is ready</li>
           </ul>
         </div>
       </div>
@@ -363,19 +389,19 @@
         <dt>Mac plays</dt>
         <dd><span class="chip">FLAC</span><span class="chip">ALAC</span><span class="chip">WAV</span><span class="chip">AIFF</span><span class="chip">MP3</span><span class="chip">AAC</span></dd>
         <dt>Android plays</dt>
-        <dd><span class="chip">FLAC</span><span class="chip">WAV</span><span class="chip">MP3</span><span class="chip">AAC</span><span class="chip">Ogg Vorbis</span><span class="chip">Opus</span></dd>
+        <dd><span class="chip">FLAC</span><span class="chip">WAV</span><span class="chip">AIFF</span><span class="chip">MP3</span><span class="chip">AAC</span><span class="chip">Ogg Vorbis</span><span class="chip">Opus</span></dd>
       </dl>
     </div>
   </section>
 
   <section id="themes" aria-labelledby="themes-title">
     <div class="wrap">
-      <h2 id="themes-title"><span class="hash">#</span> Five themes</h2>
+      <h2 id="themes-title"><span class="hash">#</span> Six themes</h2>
       <p class="intro">Switch any time. The Mac app starts in Retro Deck, the Android app in Pitch Black.</p>
       <div class="themes">
         <figure class="theme">
-          <div class="swatch sw-retro"><div class="lcd">02:47 ▶</div><div class="bars"></div></div>
-          <figcaption>Retro Deck<span>Walnut, brushed aluminium, VU meters</span></figcaption>
+          <div class="swatch sw-retro"><svg viewBox="0 0 208 164" aria-hidden="true"><circle cx="84" cy="87" r="82" fill="#281405" opacity=".35"/><circle cx="82" cy="82" r="82" fill="#3b3a38"/><g fill="#e8e3d8"><circle cx="161.0" cy="82.0" r=".8"/><circle cx="160.2" cy="93.0" r=".8"/><circle cx="157.9" cy="103.8" r=".8"/><circle cx="154.2" cy="114.1" r=".8"/><circle cx="149.0" cy="123.9" r=".8"/><circle cx="142.5" cy="132.8" r=".8"/><circle cx="134.9" cy="140.7" r=".8"/><circle cx="126.2" cy="147.5" r=".8"/><circle cx="116.6" cy="153.0" r=".8"/><circle cx="106.4" cy="157.1" r=".8"/><circle cx="95.7" cy="159.8" r=".8"/><circle cx="84.8" cy="161.0" r=".8"/><circle cx="73.7" cy="160.6" r=".8"/><circle cx="62.9" cy="158.7" r=".8"/><circle cx="52.4" cy="155.2" r=".8"/><circle cx="42.5" cy="150.4" r=".8"/><circle cx="33.4" cy="144.3" r=".8"/><circle cx="25.2" cy="136.9" r=".8"/><circle cx="18.1" cy="128.4" r=".8"/><circle cx="12.2" cy="119.1" r=".8"/><circle cx="7.8" cy="109.0" r=".8"/><circle cx="4.7" cy="98.4" r=".8"/><circle cx="3.2" cy="87.5" r=".8"/><circle cx="3.2" cy="76.5" r=".8"/><circle cx="4.7" cy="65.6" r=".8"/><circle cx="7.8" cy="55.0" r=".8"/><circle cx="12.2" cy="44.9" r=".8"/><circle cx="18.1" cy="35.6" r=".8"/><circle cx="25.2" cy="27.1" r=".8"/><circle cx="33.4" cy="19.7" r=".8"/><circle cx="42.5" cy="13.6" r=".8"/><circle cx="52.4" cy="8.8" r=".8"/><circle cx="62.9" cy="5.3" r=".8"/><circle cx="73.7" cy="3.4" r=".8"/><circle cx="84.8" cy="3.0" r=".8"/><circle cx="95.7" cy="4.2" r=".8"/><circle cx="106.4" cy="6.9" r=".8"/><circle cx="116.6" cy="11.0" r=".8"/><circle cx="126.2" cy="16.5" r=".8"/><circle cx="134.9" cy="23.3" r=".8"/><circle cx="142.5" cy="31.2" r=".8"/><circle cx="149.0" cy="40.1" r=".8"/><circle cx="154.2" cy="49.9" r=".8"/><circle cx="157.9" cy="60.2" r=".8"/><circle cx="160.2" cy="71.0" r=".8"/></g><circle cx="82" cy="82" r="76" fill="#121110"/><circle cx="82" cy="82" r="34" fill="none" stroke="#fff" stroke-opacity="0.13"/><circle cx="82" cy="82" r="37" fill="none" stroke="#fff" stroke-opacity="0.06"/><circle cx="82" cy="82" r="40" fill="none" stroke="#fff" stroke-opacity="0.06"/><circle cx="82" cy="82" r="43" fill="none" stroke="#fff" stroke-opacity="0.13"/><circle cx="82" cy="82" r="46" fill="none" stroke="#fff" stroke-opacity="0.06"/><circle cx="82" cy="82" r="49" fill="none" stroke="#fff" stroke-opacity="0.06"/><circle cx="82" cy="82" r="52" fill="none" stroke="#fff" stroke-opacity="0.13"/><circle cx="82" cy="82" r="55" fill="none" stroke="#fff" stroke-opacity="0.06"/><circle cx="82" cy="82" r="58" fill="none" stroke="#fff" stroke-opacity="0.06"/><circle cx="82" cy="82" r="61" fill="none" stroke="#fff" stroke-opacity="0.13"/><circle cx="82" cy="82" r="64" fill="none" stroke="#fff" stroke-opacity="0.06"/><circle cx="82" cy="82" r="67" fill="none" stroke="#fff" stroke-opacity="0.06"/><circle cx="82" cy="82" r="70" fill="none" stroke="#fff" stroke-opacity="0.13"/><circle cx="82" cy="82" r="73" fill="none" stroke="#fff" stroke-opacity="0.06"/><g class="disc"><circle cx="82" cy="82" r="28" fill="#17506b"/><path d="M54 82a28 28 0 0 0 56 0z" fill="#e8593a"/><circle cx="82" cy="74" r="8" fill="#f4d06a"/><path d="M57 89h50M61 95h42" stroke="#f7e7c9" stroke-width="1.6"/></g><circle cx="82" cy="82" r="2.4" fill="#e9e6df"/><g transform="translate(5 6)" opacity=".22" stroke="#000" stroke-width="4" stroke-linecap="round"><path d="M181 22L140 100"/></g><circle cx="181" cy="22" r="17" fill="#2c2a28"/><circle cx="181" cy="22" r="13" fill="#cfcfcd"/><path d="M186 12L140 100" stroke="#f1f1ef" stroke-width="3.4" stroke-linecap="round"/><path d="M143 94L133 109" stroke="#8d8f90" stroke-width="8" stroke-linecap="square"/><path d="M131 112L129 115" stroke="#e8593a" stroke-width="7"/><circle cx="181" cy="22" r="5.5" fill="#2c2a28"/></svg><div class="lcd">▶ 2:14<div class="bars live"></div></div></div>
+          <figcaption>Retro<span>A record on a wooden deck, with a green display</span></figcaption>
         </figure>
         <figure class="theme">
           <div class="swatch sw-black"><div class="label">Pitch Black</div><div class="bars"></div></div>
@@ -392,6 +418,14 @@
         <figure class="theme">
           <div class="swatch sw-term"><div class="label">&gt; terminal_</div><div class="bars"></div></div>
           <figcaption>Terminal<span>Green phosphor and scanlines</span></figcaption>
+        </figure>
+        <figure class="theme">
+          <div class="swatch sw-paper">
+            <svg viewBox="0 0 84 84" aria-hidden="true"><rect x="9" y="9" width="66" height="66" fill="#1f5f8b"/><path d="M9 34h66v21H9z" fill="#e2557a"/><path d="M9 46h66v9H9z" fill="#ffb950"/><circle cx="54" cy="45" r="11" fill="#ffe9a6"/><path d="M9 53q18-9 33-4t33-3v29H9z" fill="#16392f"/><path d="M9 62h66v13H9z" fill="#1d8a8f"/><g fill="none" stroke="#ebe6d8" stroke-linecap="round" stroke-linejoin="round"><path d="M8 9Q30 7 50 9T76 8Q74 28 76 48T75 76Q50 74 32 76T9 75Q10 50 8 34T8 9Z" stroke-width="2"/><path d="M3 5Q40 3 80 4M4 80Q40 81 81 79M4 4Q5 40 3 81M80 3Q79 42 81 80" stroke-width="1.1" stroke-opacity=".75"/></g></svg>
+            <div class="song">Paper Boats<svg viewBox="0 0 112 8" aria-hidden="true"><path d="M2 5C24 1 46 7 70 3S100 3 110 5" fill="none" stroke="#ff7d63" stroke-width="2.2" stroke-linecap="round"/></svg><small>Slow Tide</small></div>
+            <div class="bars live"></div>
+          </div>
+          <figcaption>Paper<span>Chalk and red ink on dark paper, all drawn by hand</span></figcaption>
         </figure>
       </div>
     </div>
@@ -425,6 +459,7 @@
             <li>Open the downloaded APK on your phone.</li>
             <li>If Android asks, allow installs from your browser or Files app.</li>
             <li>Open Cadence and choose the folders that hold your music.</li>
+            <li>From then on, Cadence tells you when an update is ready.</li>
           </ol>
         </article>
       </div>
@@ -506,6 +541,8 @@
     for (let i = 0; i < 16; i++) {
       const b = document.createElement("i");
       b.style.height = `${18 + Math.round(70 * Math.abs(Math.sin(i * 1.7 + el.parentElement.className.length)))}%`;
+      b.style.setProperty("--d", `${(0.45 + Math.random() * 0.6).toFixed(2)}s`);
+      b.style.setProperty("--delay", `-${Math.random().toFixed(2)}s`);
       el.appendChild(b);
     }
   });
