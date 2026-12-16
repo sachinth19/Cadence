@@ -63,7 +63,7 @@
 
   /* ---------- hero ---------- */
   .hero { position: relative; overflow: hidden; padding: 72px 0 0; }
-  .hero-grid { display: grid; grid-template-columns: 1.15fr .85fr; gap: 48px; align-items: center; }
+  .hero-grid { display: grid; grid-template-columns: minmax(0, 1fr) 240px; gap: 48px; align-items: center; }
   .hero h1 {
     margin: 0 0 20px;
     font: 800 clamp(44px, 7.4vw, 92px)/.95 var(--mono);
@@ -95,7 +95,7 @@
     background: radial-gradient(circle, rgba(46,230,197,.45), rgba(155,92,255,.18) 45%, transparent 70%);
     filter: blur(30px);
   }
-  .icon-stage img { position: relative; width: min(340px, 80%); border-radius: 22%; box-shadow: 0 30px 80px -30px rgba(92,255,134,.55); }
+  .icon-stage img { position: relative; width: 200px; border-radius: 22%; box-shadow: 0 30px 80px -30px rgba(92,255,134,.55); }
 
   /* terminal session */
   .term {
@@ -254,18 +254,6 @@
   @keyframes hit { 40% { transform: translateY(-.26em) scaleY(1.22) rotate(-5deg); } }
   @keyframes tint { 0%, 100% { color: #5cff86; } 20% { color: #2ee6c5; } 40% { color: #40ebff; } 60% { color: #9b5cff; } 78% { color: #ff3a9e; } 90% { color: #ffc93e; } }
 
-  /* Sound rings spread from the icon, which floats and leans towards the pointer. */
-  .icon-stage { perspective: 900px; }
-  .icon-stage .float { position: relative; display: grid; place-items: center; width: 100%; animation: float 6s ease-in-out infinite; }
-  .icon-stage img { transform: rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg)); transition: transform .25s ease-out; }
-  .rings { position: absolute; inset: 0; display: grid; place-items: center; }
-  .rings i { grid-area: 1 / 1; width: min(330px, 78%); aspect-ratio: 1; border-radius: 24%; border: 2px solid var(--teal); opacity: 0; animation: ring 4.2s ease-out infinite; }
-  .rings i:nth-child(2) { border-color: var(--green); animation-delay: -1.4s; }
-  .rings i:nth-child(3) { border-color: var(--purple); animation-delay: -2.8s; }
-  @keyframes float { 50% { transform: translateY(-14px); } }
-  @keyframes ring-small { 0% { transform: scale(.92); opacity: .7; } 100% { transform: scale(1.3); opacity: 0; } }
-  @keyframes ring { 0% { transform: scale(.92); opacity: .7; } 100% { transform: scale(1.5); opacity: 0; } }
-
   /* Small equalizer in front of each feature heading. */
   .group h3::before { border-radius: 0; box-shadow: none; width: 14px; height: 14px; background:
       linear-gradient(var(--c), var(--c)) 0 100% / 3px 40% no-repeat, linear-gradient(var(--c), var(--c)) 50% 100% / 3px 100% no-repeat, linear-gradient(var(--c), var(--c)) 100% 100% / 3px 60% no-repeat;
@@ -314,10 +302,10 @@
 
   @media (max-width: 900px) {
     .hero-grid { grid-template-columns: 1fr; }
-    .icon-stage { order: -1; }
-    .icon-stage img { width: 180px; }
-    .rings i { width: 176px; animation-name: ring-small; }
-    .hero-grid { gap: 56px; }
+    .icon-stage { order: -1; justify-items: start; }
+    .icon-stage::before { display: none; }
+    .icon-stage img { width: 104px; }
+    .hero-grid { gap: 32px; }
     .themes { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .downloads, .source { grid-template-columns: minmax(0, 1fr); }
     .formats { grid-template-columns: minmax(0, 1fr); gap: 6px; }
@@ -329,7 +317,7 @@
   @media (max-width: 560px) { .themes { grid-template-columns: minmax(0, 1fr); } }
   @media (prefers-reduced-motion: reduce) {
     *, *::before, *::after { animation: none !important; transition: none !important; }
-    .rings, .progress { display: none; }
+    .progress { display: none; }
     .btn { transition: none; }
     html { scroll-behavior: auto; }
   }
@@ -371,8 +359,7 @@
           <p class="meta-line">Free and open source under the MIT license. No account, no ads, no streaming.</p>
         </div>
         <div class="icon-stage">
-          <div class="rings" aria-hidden="true"><i></i><i></i><i></i></div>
-          <div class="float"><img src="icon.png" alt="Cadence app icon: a green 3D music note with two sound waves"></div>
+          <img src="icon.png" alt="Cadence app icon: a green 3D music note with two sound waves">
         </div>
       </div>
 
@@ -648,20 +635,6 @@
       seconds = seconds >= 227 ? 0 : seconds + 1;
       clock.textContent = `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
     }, 1000);
-
-    const stage = document.querySelector(".icon-stage");
-    const icon = stage.querySelector("img");
-    document.querySelector(".hero").addEventListener("pointermove", (e) => {
-      if (e.pointerType === "touch") return;
-      const box = stage.getBoundingClientRect();
-      const lean = (v, size) => Math.max(-1, Math.min(1, v / size)) * 16;
-      icon.style.setProperty("--ry", `${lean(e.clientX - box.left - box.width / 2, box.width)}deg`);
-      icon.style.setProperty("--rx", `${-lean(e.clientY - box.top - box.height / 2, box.height)}deg`);
-    });
-    document.querySelector(".hero").addEventListener("pointerleave", () => {
-      icon.style.setProperty("--rx", "0deg");
-      icon.style.setProperty("--ry", "0deg");
-    });
 
     if ("IntersectionObserver" in window) {
       const pauser = new IntersectionObserver((entries) =>
