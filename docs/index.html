@@ -242,10 +242,82 @@
   footer .wrap { display: flex; flex-wrap: wrap; gap: 14px 28px; align-items: center; }
   footer .brand { font-size: 13px; }
 
+
+  /* ---------- motion ---------- */
+  .progress { position: fixed; inset: 0 0 auto; z-index: 11; height: 3px; transform-origin: left; transform: scaleX(0); background: linear-gradient(90deg, var(--green), var(--teal), var(--cyan), var(--purple), var(--pink)); }
+
+  /* The name plays like an equalizer: each letter rides the beat and takes its turn through the colours. */
+  .name.split { display: inline-block; white-space: nowrap; -webkit-text-fill-color: currentColor; }
+  .name.split b { display: inline-block; font-weight: inherit; transform-origin: 50% 85%; animation: beat 1.7s ease-in-out calc(var(--i) * -.21s) infinite, tint 9s linear calc(var(--i) * -1.1s) infinite; }
+  .name.split b.hit { animation: hit .5s cubic-bezier(.2, 1.6, .4, 1), tint 9s linear calc(var(--i) * -1.1s) infinite; }
+  @keyframes beat { 0%, 100% { transform: translateY(0) scaleY(1); } 35% { transform: translateY(-.07em) scaleY(1.1); } 65% { transform: translateY(.02em) scaleY(.95); } }
+  @keyframes hit { 40% { transform: translateY(-.26em) scaleY(1.22) rotate(-5deg); } }
+  @keyframes tint { 0%, 100% { color: #5cff86; } 20% { color: #2ee6c5; } 40% { color: #40ebff; } 60% { color: #9b5cff; } 78% { color: #ff3a9e; } 90% { color: #ffc93e; } }
+
+  /* Sound rings spread from the icon, which floats and leans towards the pointer. */
+  .icon-stage { perspective: 900px; }
+  .icon-stage .float { position: relative; display: grid; place-items: center; width: 100%; animation: float 6s ease-in-out infinite; }
+  .icon-stage img { transform: rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg)); transition: transform .25s ease-out; }
+  .rings { position: absolute; inset: 0; display: grid; place-items: center; }
+  .rings i { grid-area: 1 / 1; width: min(330px, 78%); aspect-ratio: 1; border-radius: 24%; border: 2px solid var(--teal); opacity: 0; animation: ring 4.2s ease-out infinite; }
+  .rings i:nth-child(2) { border-color: var(--green); animation-delay: -1.4s; }
+  .rings i:nth-child(3) { border-color: var(--purple); animation-delay: -2.8s; }
+  @keyframes float { 50% { transform: translateY(-14px); } }
+  @keyframes ring-small { 0% { transform: scale(.92); opacity: .7; } 100% { transform: scale(1.3); opacity: 0; } }
+  @keyframes ring { 0% { transform: scale(.92); opacity: .7; } 100% { transform: scale(1.5); opacity: 0; } }
+
+  /* Small equalizer in front of each feature heading. */
+  .group h3::before { border-radius: 0; box-shadow: none; width: 14px; height: 14px; background:
+      linear-gradient(var(--c), var(--c)) 0 100% / 3px 40% no-repeat, linear-gradient(var(--c), var(--c)) 50% 100% / 3px 100% no-repeat, linear-gradient(var(--c), var(--c)) 100% 100% / 3px 60% no-repeat;
+      animation: meter 1.1s ease-in-out infinite alternate; }
+  @keyframes meter { 0% { background-size: 3px 40%, 3px 100%, 3px 60%; } 50% { background-size: 3px 90%, 3px 45%, 3px 100%; } 100% { background-size: 3px 55%, 3px 80%, 3px 30%; } }
+
+  /* Themes */
+  .theme .swatch { transition: transform .25s ease, box-shadow .25s ease; }
+  .theme:hover .swatch { transform: translateY(-5px); box-shadow: 0 18px 40px -18px rgba(92,255,134,.45); }
+  .sw-retro .arm { transform-box: view-box; transform-origin: 181px 22px; animation: track 14s ease-in-out infinite alternate; }
+  @keyframes track { from { transform: rotate(-3deg); } to { transform: rotate(9deg); } }
+  .sw-black .glow { position: absolute; left: 50%; bottom: -70px; width: 80%; height: 150px; margin-left: -40%; border-radius: 50%; background: radial-gradient(closest-side, rgba(255,255,255,.2), transparent); animation: breathe 2.6s ease-in-out infinite; }
+  .sw-black .seek { position: absolute; left: 14px; right: 14px; top: 46px; height: 3px; border-radius: 2px; background: #2c2c2c; }
+  .sw-black .seek i { position: absolute; inset: 0; border-radius: 2px; background: #fff; transform-origin: left; animation: fill 12s linear infinite; }
+  @keyframes breathe { 50% { opacity: .35; } }
+  @keyframes fill { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+  .sw-normal .night { position: absolute; inset: -1px; background: linear-gradient(#26282d, #17181b); animation: dusk 9s ease-in-out infinite; }
+  .sw-normal .label { animation: ink 9s ease-in-out infinite; }
+  @keyframes dusk { 0%, 38% { opacity: 0; } 50%, 88% { opacity: 1; } 100% { opacity: 0; } }
+  @keyframes ink { 0%, 38% { color: #1d1d1f; } 50%, 88% { color: #f4f5f7; } 100% { color: #1d1d1f; } }
+  .swatch.sw-synth { background: linear-gradient(#2a0a44 0 45%, #12051f 45%); }
+  .sw-synth .floor { position: absolute; left: -60%; right: -60%; top: 45%; height: 160%; transform-origin: top; transform: perspective(130px) rotateX(62deg); background: repeating-linear-gradient(90deg, rgba(255,58,158,.5) 0 1.5px, transparent 1.5px 34px), repeating-linear-gradient(rgba(255,58,158,.5) 0 1.5px, transparent 1.5px 34px); animation: drive 1.5s linear infinite; }
+  .sw-synth::before { top: 14px; animation: sun 4s ease-in-out infinite; }
+  @keyframes drive { to { background-position: 0 0, 0 34px; } }
+  @keyframes sun { 50% { box-shadow: 0 0 36px rgba(255,120,120,.75); } }
+  .sw-term .lines { margin-top: 8px; height: 68px; overflow: hidden; font-weight: 400; font-size: 10px; line-height: 17px; opacity: .55; white-space: nowrap; -webkit-mask-image: linear-gradient(transparent, #000 30%); mask-image: linear-gradient(transparent, #000 30%); }
+  .sw-term .lines::before { content: ""; display: block; margin-top: 0; animation: scroll 8s steps(4) infinite; }
+  @keyframes scroll { to { margin-top: -68px; } }
+  .sw-term .caret { display: inline-block; width: .6em; height: 1em; margin-left: 3px; background: #5cff86; vertical-align: -2px; animation: blink 1s steps(1) infinite; }
+  .sw-term .beam { position: absolute; inset: 0; background: linear-gradient(transparent, rgba(92,255,134,.16), transparent) 0 0 / 100% 46px no-repeat; animation: beam 4s linear infinite; }
+  @keyframes beam { from { transform: translateY(-46px); } to { transform: translateY(190px); } }
+  .sw-paper .cover { animation: sketch 1s steps(1) infinite; }
+  @keyframes sketch { 0%, 100% { transform: none; } 33% { transform: rotate(.9deg) translate(.5px, -.4px); } 66% { transform: rotate(-.7deg) translate(-.4px, .5px); } }
+  .sw-paper .underline { stroke-dasharray: 130; animation: draw 5s ease-in-out infinite; }
+  @keyframes draw { 0% { stroke-dashoffset: 130; } 25%, 90% { stroke-dashoffset: 0; } 100% { stroke-dashoffset: -130; } }
+
+  .btn:hover svg { animation: nudge .5s ease-in-out infinite alternate; }
+  @keyframes nudge { to { transform: translateY(3px); } }
+
+  /* Sections rise in once, as they are reached. */
+  .will-rise { opacity: 0; transform: translateY(26px); }
+  .rise { opacity: 1; transform: none; transition: opacity .6s ease var(--wait, 0s), transform .6s cubic-bezier(.2, .8, .3, 1) var(--wait, 0s); }
+
+  /* Nothing moves while it is off screen. */
+  .still, .still *, .still::before, .still *::before { animation-play-state: paused !important; }
+
   @media (max-width: 900px) {
     .hero-grid { grid-template-columns: 1fr; }
     .icon-stage { order: -1; }
     .icon-stage img { width: 180px; }
+    .rings i { width: 176px; animation-name: ring-small; }
+    .hero-grid { gap: 56px; }
     .themes { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .downloads, .source { grid-template-columns: minmax(0, 1fr); }
     .formats { grid-template-columns: minmax(0, 1fr); gap: 6px; }
@@ -256,7 +328,8 @@
   }
   @media (max-width: 560px) { .themes { grid-template-columns: minmax(0, 1fr); } }
   @media (prefers-reduced-motion: reduce) {
-    .spectrum span, .cursor, .sw-retro .disc, .swatch .bars.live i { animation: none; }
+    *, *::before, *::after { animation: none !important; transition: none !important; }
+    .rings, .progress { display: none; }
     .btn { transition: none; }
     html { scroll-behavior: auto; }
   }
@@ -264,6 +337,7 @@
 </head>
 <body>
 
+<div class="progress" aria-hidden="true"></div>
 <header class="top">
   <div class="wrap">
     <a class="brand" href="#top"><img src="icon.png" alt=""><span>&gt;</span> cadence</a>
@@ -282,7 +356,7 @@
     <div class="wrap">
       <div class="hero-grid">
         <div>
-          <h1 id="title"><span class="prompt">&gt;</span>cadence</h1>
+          <h1 id="title" aria-label="Cadence"><span class="prompt" aria-hidden="true">&gt;</span><span class="name" aria-hidden="true">cadence</span></h1>
           <p class="lede">A music player for the songs you actually own. Folders, a serious equalizer and a live visualizer, on your Mac and your Android phone.</p>
           <div class="cta">
             <a class="btn btn-mac" data-dl="mac" href="https://github.com/sachinth19/Cadence/releases/latest">
@@ -297,7 +371,8 @@
           <p class="meta-line">Free and open source under the MIT license. No account, no ads, no streaming.</p>
         </div>
         <div class="icon-stage">
-          <img src="icon.png" alt="Cadence app icon: a green 3D music note with two sound waves">
+          <div class="rings" aria-hidden="true"><i></i><i></i><i></i></div>
+          <div class="float"><img src="icon.png" alt="Cadence app icon: a green 3D music note with two sound waves"></div>
         </div>
       </div>
 
@@ -400,29 +475,29 @@
       <p class="intro">Switch any time. The Mac app starts in Retro Deck, the Android app in Pitch Black.</p>
       <div class="themes">
         <figure class="theme">
-          <div class="swatch sw-retro"><svg viewBox="0 0 208 164" aria-hidden="true"><circle cx="84" cy="87" r="82" fill="#281405" opacity=".35"/><circle cx="82" cy="82" r="82" fill="#3b3a38"/><g fill="#e8e3d8"><circle cx="161.0" cy="82.0" r=".8"/><circle cx="160.2" cy="93.0" r=".8"/><circle cx="157.9" cy="103.8" r=".8"/><circle cx="154.2" cy="114.1" r=".8"/><circle cx="149.0" cy="123.9" r=".8"/><circle cx="142.5" cy="132.8" r=".8"/><circle cx="134.9" cy="140.7" r=".8"/><circle cx="126.2" cy="147.5" r=".8"/><circle cx="116.6" cy="153.0" r=".8"/><circle cx="106.4" cy="157.1" r=".8"/><circle cx="95.7" cy="159.8" r=".8"/><circle cx="84.8" cy="161.0" r=".8"/><circle cx="73.7" cy="160.6" r=".8"/><circle cx="62.9" cy="158.7" r=".8"/><circle cx="52.4" cy="155.2" r=".8"/><circle cx="42.5" cy="150.4" r=".8"/><circle cx="33.4" cy="144.3" r=".8"/><circle cx="25.2" cy="136.9" r=".8"/><circle cx="18.1" cy="128.4" r=".8"/><circle cx="12.2" cy="119.1" r=".8"/><circle cx="7.8" cy="109.0" r=".8"/><circle cx="4.7" cy="98.4" r=".8"/><circle cx="3.2" cy="87.5" r=".8"/><circle cx="3.2" cy="76.5" r=".8"/><circle cx="4.7" cy="65.6" r=".8"/><circle cx="7.8" cy="55.0" r=".8"/><circle cx="12.2" cy="44.9" r=".8"/><circle cx="18.1" cy="35.6" r=".8"/><circle cx="25.2" cy="27.1" r=".8"/><circle cx="33.4" cy="19.7" r=".8"/><circle cx="42.5" cy="13.6" r=".8"/><circle cx="52.4" cy="8.8" r=".8"/><circle cx="62.9" cy="5.3" r=".8"/><circle cx="73.7" cy="3.4" r=".8"/><circle cx="84.8" cy="3.0" r=".8"/><circle cx="95.7" cy="4.2" r=".8"/><circle cx="106.4" cy="6.9" r=".8"/><circle cx="116.6" cy="11.0" r=".8"/><circle cx="126.2" cy="16.5" r=".8"/><circle cx="134.9" cy="23.3" r=".8"/><circle cx="142.5" cy="31.2" r=".8"/><circle cx="149.0" cy="40.1" r=".8"/><circle cx="154.2" cy="49.9" r=".8"/><circle cx="157.9" cy="60.2" r=".8"/><circle cx="160.2" cy="71.0" r=".8"/></g><circle cx="82" cy="82" r="76" fill="#121110"/><circle cx="82" cy="82" r="34" fill="none" stroke="#fff" stroke-opacity="0.13"/><circle cx="82" cy="82" r="37" fill="none" stroke="#fff" stroke-opacity="0.06"/><circle cx="82" cy="82" r="40" fill="none" stroke="#fff" stroke-opacity="0.06"/><circle cx="82" cy="82" r="43" fill="none" stroke="#fff" stroke-opacity="0.13"/><circle cx="82" cy="82" r="46" fill="none" stroke="#fff" stroke-opacity="0.06"/><circle cx="82" cy="82" r="49" fill="none" stroke="#fff" stroke-opacity="0.06"/><circle cx="82" cy="82" r="52" fill="none" stroke="#fff" stroke-opacity="0.13"/><circle cx="82" cy="82" r="55" fill="none" stroke="#fff" stroke-opacity="0.06"/><circle cx="82" cy="82" r="58" fill="none" stroke="#fff" stroke-opacity="0.06"/><circle cx="82" cy="82" r="61" fill="none" stroke="#fff" stroke-opacity="0.13"/><circle cx="82" cy="82" r="64" fill="none" stroke="#fff" stroke-opacity="0.06"/><circle cx="82" cy="82" r="67" fill="none" stroke="#fff" stroke-opacity="0.06"/><circle cx="82" cy="82" r="70" fill="none" stroke="#fff" stroke-opacity="0.13"/><circle cx="82" cy="82" r="73" fill="none" stroke="#fff" stroke-opacity="0.06"/><g class="disc"><circle cx="82" cy="82" r="28" fill="#17506b"/><path d="M54 82a28 28 0 0 0 56 0z" fill="#e8593a"/><circle cx="82" cy="74" r="8" fill="#f4d06a"/><path d="M57 89h50M61 95h42" stroke="#f7e7c9" stroke-width="1.6"/></g><circle cx="82" cy="82" r="2.4" fill="#e9e6df"/><g transform="translate(5 6)" opacity=".22" stroke="#000" stroke-width="4" stroke-linecap="round"><path d="M181 22L140 100"/></g><circle cx="181" cy="22" r="17" fill="#2c2a28"/><circle cx="181" cy="22" r="13" fill="#cfcfcd"/><path d="M186 12L140 100" stroke="#f1f1ef" stroke-width="3.4" stroke-linecap="round"/><path d="M143 94L133 109" stroke="#8d8f90" stroke-width="8" stroke-linecap="square"/><path d="M131 112L129 115" stroke="#e8593a" stroke-width="7"/><circle cx="181" cy="22" r="5.5" fill="#2c2a28"/></svg><div class="lcd">▶ 2:14<div class="bars live"></div></div></div>
+          <div class="swatch sw-retro"><svg viewBox="0 0 208 164" aria-hidden="true"><circle cx="84" cy="87" r="82" fill="#281405" opacity=".35"/><circle cx="82" cy="82" r="82" fill="#3b3a38"/><g fill="#e8e3d8"><circle cx="161.0" cy="82.0" r=".8"/><circle cx="160.2" cy="93.0" r=".8"/><circle cx="157.9" cy="103.8" r=".8"/><circle cx="154.2" cy="114.1" r=".8"/><circle cx="149.0" cy="123.9" r=".8"/><circle cx="142.5" cy="132.8" r=".8"/><circle cx="134.9" cy="140.7" r=".8"/><circle cx="126.2" cy="147.5" r=".8"/><circle cx="116.6" cy="153.0" r=".8"/><circle cx="106.4" cy="157.1" r=".8"/><circle cx="95.7" cy="159.8" r=".8"/><circle cx="84.8" cy="161.0" r=".8"/><circle cx="73.7" cy="160.6" r=".8"/><circle cx="62.9" cy="158.7" r=".8"/><circle cx="52.4" cy="155.2" r=".8"/><circle cx="42.5" cy="150.4" r=".8"/><circle cx="33.4" cy="144.3" r=".8"/><circle cx="25.2" cy="136.9" r=".8"/><circle cx="18.1" cy="128.4" r=".8"/><circle cx="12.2" cy="119.1" r=".8"/><circle cx="7.8" cy="109.0" r=".8"/><circle cx="4.7" cy="98.4" r=".8"/><circle cx="3.2" cy="87.5" r=".8"/><circle cx="3.2" cy="76.5" r=".8"/><circle cx="4.7" cy="65.6" r=".8"/><circle cx="7.8" cy="55.0" r=".8"/><circle cx="12.2" cy="44.9" r=".8"/><circle cx="18.1" cy="35.6" r=".8"/><circle cx="25.2" cy="27.1" r=".8"/><circle cx="33.4" cy="19.7" r=".8"/><circle cx="42.5" cy="13.6" r=".8"/><circle cx="52.4" cy="8.8" r=".8"/><circle cx="62.9" cy="5.3" r=".8"/><circle cx="73.7" cy="3.4" r=".8"/><circle cx="84.8" cy="3.0" r=".8"/><circle cx="95.7" cy="4.2" r=".8"/><circle cx="106.4" cy="6.9" r=".8"/><circle cx="116.6" cy="11.0" r=".8"/><circle cx="126.2" cy="16.5" r=".8"/><circle cx="134.9" cy="23.3" r=".8"/><circle cx="142.5" cy="31.2" r=".8"/><circle cx="149.0" cy="40.1" r=".8"/><circle cx="154.2" cy="49.9" r=".8"/><circle cx="157.9" cy="60.2" r=".8"/><circle cx="160.2" cy="71.0" r=".8"/></g><circle cx="82" cy="82" r="76" fill="#121110"/><circle cx="82" cy="82" r="34" fill="none" stroke="#fff" stroke-opacity="0.13"/><circle cx="82" cy="82" r="37" fill="none" stroke="#fff" stroke-opacity="0.06"/><circle cx="82" cy="82" r="40" fill="none" stroke="#fff" stroke-opacity="0.06"/><circle cx="82" cy="82" r="43" fill="none" stroke="#fff" stroke-opacity="0.13"/><circle cx="82" cy="82" r="46" fill="none" stroke="#fff" stroke-opacity="0.06"/><circle cx="82" cy="82" r="49" fill="none" stroke="#fff" stroke-opacity="0.06"/><circle cx="82" cy="82" r="52" fill="none" stroke="#fff" stroke-opacity="0.13"/><circle cx="82" cy="82" r="55" fill="none" stroke="#fff" stroke-opacity="0.06"/><circle cx="82" cy="82" r="58" fill="none" stroke="#fff" stroke-opacity="0.06"/><circle cx="82" cy="82" r="61" fill="none" stroke="#fff" stroke-opacity="0.13"/><circle cx="82" cy="82" r="64" fill="none" stroke="#fff" stroke-opacity="0.06"/><circle cx="82" cy="82" r="67" fill="none" stroke="#fff" stroke-opacity="0.06"/><circle cx="82" cy="82" r="70" fill="none" stroke="#fff" stroke-opacity="0.13"/><circle cx="82" cy="82" r="73" fill="none" stroke="#fff" stroke-opacity="0.06"/><g class="disc"><circle cx="82" cy="82" r="28" fill="#17506b"/><path d="M54 82a28 28 0 0 0 56 0z" fill="#e8593a"/><circle cx="82" cy="74" r="8" fill="#f4d06a"/><path d="M57 89h50M61 95h42" stroke="#f7e7c9" stroke-width="1.6"/></g><circle cx="82" cy="82" r="2.4" fill="#e9e6df"/><circle cx="181" cy="22" r="17" fill="#2c2a28"/><circle cx="181" cy="22" r="13" fill="#cfcfcd"/><g class="arm"><g transform="translate(5 6)" opacity=".22" stroke="#000" stroke-width="4" stroke-linecap="round"><path d="M181 22L140 100"/></g><path d="M186 12L140 100" stroke="#f1f1ef" stroke-width="3.4" stroke-linecap="round"/><path d="M143 94L133 109" stroke="#8d8f90" stroke-width="8" stroke-linecap="square"/><path d="M131 112L129 115" stroke="#e8593a" stroke-width="7"/></g><circle cx="181" cy="22" r="5.5" fill="#2c2a28"/></svg><div class="lcd">▶ <span id="deck-time">2:14</span><div class="bars live"></div></div></div>
           <figcaption>Retro<span>A record on a wooden deck, with a green display</span></figcaption>
         </figure>
         <figure class="theme">
-          <div class="swatch sw-black"><div class="label">Pitch Black</div><div class="bars"></div></div>
+          <div class="swatch sw-black"><div class="label">Pitch Black</div><div class="glow"></div><div class="seek"><i></i></div><div class="bars live"></div></div>
           <figcaption>Pitch Black<span>True black for OLED screens</span></figcaption>
         </figure>
         <figure class="theme">
-          <div class="swatch sw-normal"><div class="label">Normal</div><div class="bars"></div></div>
+          <div class="swatch sw-normal"><div class="night"></div><div class="label">Normal</div><div class="bars live"></div></div>
           <figcaption>Normal<span>Follows light or dark mode</span></figcaption>
         </figure>
         <figure class="theme">
-          <div class="swatch sw-synth"><div class="label">Synthwave</div><div class="bars"></div></div>
+          <div class="swatch sw-synth"><div class="floor"></div><div class="label">Synthwave</div><div class="bars live"></div></div>
           <figcaption>Synthwave<span>Neon pink and cyan, sunset grid</span></figcaption>
         </figure>
         <figure class="theme">
-          <div class="swatch sw-term"><div class="label">&gt; terminal_</div><div class="bars"></div></div>
+          <div class="swatch sw-term"><div class="label">&gt; play ~/Music<span class="caret"></span><div class="lines">02:14 midnight_platform.flac<br>02:15 harbour_lights.mp3<br>02:16 paper_boats.opus<br>02:17 slow_trains.wav<br>02:14 midnight_platform.flac<br>02:15 harbour_lights.mp3<br>02:16 paper_boats.opus<br>02:17 slow_trains.wav</div></div><div class="beam"></div><div class="bars live"></div></div>
           <figcaption>Terminal<span>Green phosphor and scanlines</span></figcaption>
         </figure>
         <figure class="theme">
           <div class="swatch sw-paper">
-            <svg viewBox="0 0 84 84" aria-hidden="true"><rect x="9" y="9" width="66" height="66" fill="#1f5f8b"/><path d="M9 34h66v21H9z" fill="#e2557a"/><path d="M9 46h66v9H9z" fill="#ffb950"/><circle cx="54" cy="45" r="11" fill="#ffe9a6"/><path d="M9 53q18-9 33-4t33-3v29H9z" fill="#16392f"/><path d="M9 62h66v13H9z" fill="#1d8a8f"/><g fill="none" stroke="#ebe6d8" stroke-linecap="round" stroke-linejoin="round"><path d="M8 9Q30 7 50 9T76 8Q74 28 76 48T75 76Q50 74 32 76T9 75Q10 50 8 34T8 9Z" stroke-width="2"/><path d="M3 5Q40 3 80 4M4 80Q40 81 81 79M4 4Q5 40 3 81M80 3Q79 42 81 80" stroke-width="1.1" stroke-opacity=".75"/></g></svg>
-            <div class="song">Paper Boats<svg viewBox="0 0 112 8" aria-hidden="true"><path d="M2 5C24 1 46 7 70 3S100 3 110 5" fill="none" stroke="#ff7d63" stroke-width="2.2" stroke-linecap="round"/></svg><small>Slow Tide</small></div>
+            <svg class="cover" viewBox="0 0 84 84" aria-hidden="true"><rect x="9" y="9" width="66" height="66" fill="#1f5f8b"/><path d="M9 34h66v21H9z" fill="#e2557a"/><path d="M9 46h66v9H9z" fill="#ffb950"/><circle cx="54" cy="45" r="11" fill="#ffe9a6"/><path d="M9 53q18-9 33-4t33-3v29H9z" fill="#16392f"/><path d="M9 62h66v13H9z" fill="#1d8a8f"/><g fill="none" stroke="#ebe6d8" stroke-linecap="round" stroke-linejoin="round"><path d="M8 9Q30 7 50 9T76 8Q74 28 76 48T75 76Q50 74 32 76T9 75Q10 50 8 34T8 9Z" stroke-width="2"/><path d="M3 5Q40 3 80 4M4 80Q40 81 81 79M4 4Q5 40 3 81M80 3Q79 42 81 80" stroke-width="1.1" stroke-opacity=".75"/></g></svg>
+            <div class="song">Paper Boats<svg viewBox="0 0 112 8" aria-hidden="true"><path class="underline" d="M2 5C24 1 46 7 70 3S100 3 110 5" fill="none" stroke="#ff7d63" stroke-width="2.2" stroke-linecap="round"/></svg><small>Slow Tide</small></div>
             <div class="bars live"></div>
           </div>
           <figcaption>Paper<span>Chalk and red ink on dark paper, all drawn by hand</span></figcaption>
@@ -546,6 +621,66 @@
       el.appendChild(b);
     }
   });
+
+  /* ---------- motion ---------- */
+  const progress = document.querySelector(".progress");
+  const showProgress = () => {
+    const room = document.documentElement.scrollHeight - innerHeight;
+    progress.style.transform = `scaleX(${room > 0 ? Math.min(scrollY / room, 1) : 0})`;
+  };
+  addEventListener("scroll", showProgress, { passive: true });
+  showProgress();
+
+  if (!reduceMotion) {
+    const name = document.querySelector(".name");
+    name.innerHTML = [...name.textContent].map((c, i) => `<b style="--i:${i}">${c}</b>`).join("");
+    name.classList.add("split");
+    name.querySelectorAll("b").forEach((b) => {
+      const hit = () => b.classList.add("hit");
+      b.addEventListener("pointerenter", hit);
+      b.addEventListener("pointerdown", hit);
+      b.addEventListener("animationend", (e) => { if (e.animationName === "hit") b.classList.remove("hit"); });
+    });
+
+    const clock = document.getElementById("deck-time");
+    let seconds = 134;
+    setInterval(() => {
+      seconds = seconds >= 227 ? 0 : seconds + 1;
+      clock.textContent = `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
+    }, 1000);
+
+    const stage = document.querySelector(".icon-stage");
+    const icon = stage.querySelector("img");
+    document.querySelector(".hero").addEventListener("pointermove", (e) => {
+      if (e.pointerType === "touch") return;
+      const box = stage.getBoundingClientRect();
+      const lean = (v, size) => Math.max(-1, Math.min(1, v / size)) * 16;
+      icon.style.setProperty("--ry", `${lean(e.clientX - box.left - box.width / 2, box.width)}deg`);
+      icon.style.setProperty("--rx", `${-lean(e.clientY - box.top - box.height / 2, box.height)}deg`);
+    });
+    document.querySelector(".hero").addEventListener("pointerleave", () => {
+      icon.style.setProperty("--rx", "0deg");
+      icon.style.setProperty("--ry", "0deg");
+    });
+
+    if ("IntersectionObserver" in window) {
+      const pauser = new IntersectionObserver((entries) =>
+        entries.forEach((e) => e.target.classList.toggle("still", !e.isIntersecting)), { rootMargin: "80px" });
+      document.querySelectorAll(".hero-grid, .term, .swatch, .group").forEach((el) => pauser.observe(el));
+
+      const riser = new IntersectionObserver((entries) => entries.forEach((e) => {
+        if (!e.isIntersecting) return;
+        e.target.classList.add("rise");
+        riser.unobserve(e.target);
+      }), { rootMargin: "0px 0px -8% 0px" });
+      document.querySelectorAll("section h2, .intro, .group, .theme, .platform, .repo").forEach((el) => {
+        const siblings = [...el.parentElement.children].filter((c) => c.className === el.className);
+        el.style.setProperty("--wait", `${(siblings.indexOf(el) % 3) * 0.08}s`);
+        el.classList.add("will-rise");
+        riser.observe(el);
+      });
+    }
+  }
 
   /* ---------- copy buttons ---------- */
   document.querySelectorAll("[data-copy]").forEach((button) => {
