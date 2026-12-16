@@ -15,13 +15,17 @@
 ## Features
 
 - Local library: FLAC, ALAC, WAV, AIFF, MP3, AAC
-- Folders, playlists, Up Next, duplicate finder
-- Recently, Most and Least Played
-- Automatic folder watching
-- 10-band, 32-band and parametric equalizer, bass boost, limiter, balance
+- Songs, albums, artists, favourites, folders, playlists and smart playlists
+- Recently, Most and Least Played, Year in Music, duplicate finder
+- Automatic folder watching; reopens where you stopped
+- 10-band, 32-band and parametric equalizer with saved presets, AutoEq import, auto preamp, bass and treble
+- Crossfade, Even Volume, limiter, balance
+- Hi-Res output: matches your Mac's sample rate to each song, with an optional bit-perfect mode
 - Playback speed, sleep timer, A-B repeat, bookmarks, 10-second skip
-- Live spectrum visualizer
-- Themes: Terminal, Pitch Black, Normal, Retro Deck, Synthwave; custom accent colours
+- Turntable Now Playing window with synced lyrics (.lrc or embedded)
+- Live spectrum and wave visualizers
+- Themes: Retro Deck, Pitch Black, Normal, Synthwave, Terminal, Paper; custom accent colours
+- Edit song details, share cards, backup and restore
 - Floating mini player, menu bar player, media keys and Now Playing
 - Built-in updates from GitHub Releases
 
@@ -54,11 +58,15 @@ open build/Cadence.app
 | A-B repeat | <kbd>⌥</kbd><kbd>⌘</kbd><kbd>A</kbd> |
 | Add bookmark | <kbd>⌘</kbd><kbd>D</kbd> |
 | Mini player | <kbd>⇧</kbd><kbd>⌘</kbd><kbd>M</kbd> |
+| Now Playing | <kbd>⌥</kbd><kbd>⌘</kbd><kbd>P</kbd> |
+| Favourite | <kbd>⌘</kbd><kbd>L</kbd> |
+| Edit details | <kbd>⌘</kbd><kbd>I</kbd> |
 | Volume | <kbd>⌘</kbd><kbd>↑</kbd> / <kbd>⌘</kbd><kbd>↓</kbd> |
 | Equalizer | <kbd>⌥</kbd><kbd>⌘</kbd><kbd>E</kbd> |
 | Up Next | <kbd>⌥</kbd><kbd>⌘</kbd><kbd>U</kbd> |
-| Themes | <kbd>⌃</kbd><kbd>⌘</kbd><kbd>1</kbd>–<kbd>5</kbd> |
+| Themes | <kbd>⌃</kbd><kbd>⌘</kbd><kbd>1</kbd>–<kbd>6</kbd> |
 | Import / Add folder | <kbd>⌘</kbd><kbd>O</kbd> / <kbd>⇧</kbd><kbd>⌘</kbd><kbd>O</kbd> |
+| New smart playlist | <kbd>⌥</kbd><kbd>⌘</kbd><kbd>N</kbd> |
 
 ## License
 

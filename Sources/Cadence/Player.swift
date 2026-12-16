@@ -1,11 +1,14 @@
 import SwiftUI
+import AppKit
 import AVFoundation
+import CoreAudio
 import MediaPlayer
 import Observation
 
 /// Playback engine, queue, shuffle/repeat, media keys and Now Playing.
 ///
-/// Audio graph: file player → time-pitch (speed) → EQ → limiter → balance → output.
+/// Audio graph: two file players (for crossfades) → mixer → time-pitch (speed) → even-volume gain
+/// → EQ → limiter → balance → output.
 @MainActor
 @Observable
 final class Player {
@@ -18,12 +21,27 @@ final class Player {
     var currentTime: Double = 0
     /// e.g. "FLAC 44.1KHZ 16BIT STEREO", shown on the LCD.
     private(set) var formatInfo = ""
+    /// "HI-RES", "LOSSLESS" or nil, for the current song.
+    private(set) var qualityBadge: String?
+    /// The output device's sample rate while Match Sample Rate / Bit-Perfect is on.
+    private(set) var outputRate: Double?
 
     /// Playback speed, 0.5…2.0. Pitch is preserved.
     private(set) var rate: Float = 1
     /// −1 (left) … 0 … +1 (right).
     private(set) var balance: Float = 0
     private(set) var limiterEnabled = true
+
+    /// Seconds of overlap between songs (0 = off).
+    private(set) var crossfade: Double = 0
+    /// Brings loud and quiet songs to a similar level.
+    private(set) var evenVolume = false
+    /// Switches the Mac's output to each song's sample rate.
+    private(set) var matchSampleRate = false
+    /// Matches the sample rate and skips every effect, so samples reach the output unchanged.
+    private(set) var bitPerfect = false
+    /// Reopen on the same song, position and queue.
+    private(set) var resumeOnLaunch = true
 
     /// When set, playback pauses at this time.
     private(set) var sleepDeadline: Date?
@@ -36,9 +54,11 @@ final class Player {
 
     /// Called once per song when it has played for half its length (or 4 minutes).
     @ObservationIgnored var onTrackPlayed: ((UUID) -> Void)?
+    /// Called when Even Volume has measured a song.
+    @ObservationIgnored var onLoudnessMeasured: ((UUID, Float) -> Void)?
     @ObservationIgnored private var countedCurrent = false
 
-    /// Spectrum + VU levels for the retro displays (fed by a tap after the EQ).
+    /// Spectrum, waveform and VU levels for the displays (fed by a tap after the EQ).
     let analyzer = Analyzer()
     @ObservationIgnored private var tapInstalled = false
 
@@ -47,8 +67,15 @@ final class Player {
 
     // Audio graph
     private let engine = AVAudioEngine()
-    private let node = AVAudioPlayerNode()
+    private let players = [AVAudioPlayerNode(), AVAudioPlayerNode()]
+    @ObservationIgnored private var playerFormats: [AVAudioFormat?] = [nil, nil]
+    /// Index of the player that holds the current song.
+    @ObservationIgnored private var active = 0
+    private var node: AVAudioPlayerNode { players[active] }
+    private let deckMixer = AVAudioMixerNode()
     private let timePitch = AVAudioUnitTimePitch()
+    private let gainNode = AVAudioUnitEQ(numberOfBands: 1)
+    private let equalizer: Equalizer
     private let eqNode: AVAudioUnitEQ
     private let limiter = AVAudioUnitEffect(audioComponentDescription: AudioComponentDescription(
         componentType: kAudioUnitType_Effect,
@@ -72,6 +99,25 @@ final class Player {
     @ObservationIgnored private var runStartPosition: Double = 0
     @ObservationIgnored private var timer: Timer?
     @ObservationIgnored private var configObserver: NSObjectProtocol?
+    @ObservationIgnored private var terminateObserver: NSObjectProtocol?
+
+    // Crossfade
+    @ObservationIgnored private var fadingNode: AVAudioPlayerNode?
+    @ObservationIgnored private var fadeStart: Date?
+    @ObservationIgnored private var fadeLength: Double = 0
+    @ObservationIgnored private var fadeTimer: Timer?
+
+    // Even Volume
+    @ObservationIgnored private var loudnessCache: [UUID: Float] = [:]
+    @ObservationIgnored private var measuring: Set<UUID> = []
+
+    // Sample rate
+    /// The device's rate before Cadence changed it, put back when Cadence quits.
+    @ObservationIgnored private var originalDeviceRate: (device: AudioDeviceID, rate: Double)?
+
+    // Session
+    @ObservationIgnored private var lastSessionSave = Date.distantPast
+    @ObservationIgnored private var didRestoreSession = false
 
     var current: Track? {
         guard let i = currentIndex, queue.indices.contains(i) else { return nil }
@@ -80,12 +126,16 @@ final class Player {
 
     var duration: Double { current?.duration ?? 0 }
 
+    /// The speed audio actually plays at (bit-perfect skips the speed effect).
+    private var effectiveRate: Double { bitPerfect ? 1 : Double(rate) }
+
     var upNext: [Track] {
         guard let i = currentIndex, i + 1 <= queue.count else { return [] }
         return Array(queue[(i + 1)...])
     }
 
     init(equalizer: Equalizer) {
+        self.equalizer = equalizer
         eqNode = equalizer.node
 
         let d = UserDefaults.standard
@@ -95,13 +145,20 @@ final class Player {
         if d.object(forKey: "rate") != nil { rate = d.float(forKey: "rate") }
         balance = d.float(forKey: "balance")
         if d.object(forKey: "limiter") != nil { limiterEnabled = d.bool(forKey: "limiter") }
+        crossfade = min(max(d.double(forKey: "playback.crossfade"), 0), 12)
+        evenVolume = d.bool(forKey: "playback.evenVolume")
+        matchSampleRate = d.bool(forKey: "playback.matchSampleRate")
+        bitPerfect = d.bool(forKey: "playback.bitPerfect")
+        if d.object(forKey: "playback.resume") != nil { resumeOnLaunch = d.bool(forKey: "playback.resume") }
 
-        for unit in [node, timePitch, eqNode, limiter, balanceMixer] as [AVAudioNode] { engine.attach(unit) }
+        for unit in players as [AVAudioNode] { engine.attach(unit) }
+        for unit in [deckMixer, timePitch, gainNode, eqNode, limiter, balanceMixer] as [AVAudioNode] { engine.attach(unit) }
+        gainNode.bands[0].bypass = true
         wireGraph(format: nil)
         engine.mainMixerNode.outputVolume = volume
         timePitch.rate = rate
         balanceMixer.pan = balance
-        limiter.bypass = !limiterEnabled
+        applyEffectBypass()
         installAnalyzerTap()
         engine.prepare()
 
@@ -111,11 +168,19 @@ final class Player {
         RunLoop.main.add(t, forMode: .common)
         timer = t
 
-        // Headphones plugged/unplugged, output device changed, etc.
+        // Headphones plugged/unplugged, output device changed, sample rate changed, etc.
         configObserver = NotificationCenter.default.addObserver(
             forName: .AVAudioEngineConfigurationChange, object: engine, queue: .main
         ) { [weak self] _ in
             MainActor.assumeIsolated { self?.handleConfigurationChange() }
+        }
+        terminateObserver = NotificationCenter.default.addObserver(
+            forName: NSApplication.willTerminateNotification, object: nil, queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated {
+                self?.saveSession()
+                self?.restoreDeviceRate()
+            }
         }
 
         setupRemoteCommands()
@@ -156,34 +221,51 @@ final class Player {
         }
 
         discardScheduledAudio()
+        matchDeviceRate(to: newFile.processingFormat.sampleRate)
         connectGraph(for: newFile.processingFormat)
+        becomeCurrent(index: index, file: newFile)
+        node.volume = 1
+        schedule(from: 0)
+
+        if autoplay { startOutput() } else { isPlaying = false }
+        updateNowPlaying()
+        saveSession()
+    }
+
+    /// Bookkeeping shared by a normal load and a crossfade.
+    private func becomeCurrent(index: Int, file newFile: AVAudioFile) {
+        let track = queue[index]
         file = newFile
         formatInfo = Self.describe(newFile, url: track.url)
+        qualityBadge = Self.quality(of: newFile)
         currentIndex = index
         currentTime = 0
         countedCurrent = false
         loopStart = nil
         loopEnd = nil
-        schedule(from: 0)
-
-        if autoplay { startOutput() } else { isPlaying = false }
-        updateNowPlaying()
+        applyLoudness(for: track)
+        prepareLoudness(for: upNext.first)
     }
 
     // MARK: Engine plumbing
 
     private func connectGraph(for format: AVAudioFormat) {
-        guard graphFormat != format else { return }
+        guard graphFormat != format || playerFormats[active] != format else { return }
         // Sample rate / channel count changed: rewire with the engine stopped.
         if engine.isRunning { engine.stop() }
+        playerFormats[active] = format
         wireGraph(format: format)
         graphFormat = format
         installAnalyzerTap()
     }
 
     private func wireGraph(format: AVAudioFormat?) {
-        engine.connect(node, to: timePitch, format: format)
-        engine.connect(timePitch, to: eqNode, format: format)
+        for (i, player) in players.enumerated() {
+            engine.connect(player, to: deckMixer, fromBus: 0, toBus: i, format: playerFormats[i] ?? format)
+        }
+        engine.connect(deckMixer, to: timePitch, format: format)
+        engine.connect(timePitch, to: gainNode, format: format)
+        engine.connect(gainNode, to: eqNode, format: format)
         engine.connect(eqNode, to: limiter, format: format)
         engine.connect(limiter, to: balanceMixer, format: format)
         engine.connect(balanceMixer, to: engine.mainMixerNode, format: format)
@@ -213,7 +295,25 @@ final class Player {
             .joined(separator: " ")
     }
 
+    private static func quality(of file: AVAudioFile) -> String? {
+        let asbd = file.fileFormat.streamDescription.pointee
+        let lossless = [kAudioFormatLinearPCM, kAudioFormatFLAC, kAudioFormatAppleLossless].contains(asbd.mFormatID)
+        guard lossless else { return nil }
+        var bits = asbd.mBitsPerChannel
+        if bits == 0, asbd.mFormatID == kAudioFormatFLAC || asbd.mFormatID == kAudioFormatAppleLossless {
+            switch asbd.mFormatFlags {
+            case 2: bits = 20
+            case 3: bits = 24
+            case 4: bits = 32
+            default: bits = 16
+            }
+        }
+        return file.fileFormat.sampleRate > 48_000 || bits > 16 ? "HI-RES" : "LOSSLESS"
+    }
+
+    /// Stops the current player (and any crossfade) and invalidates its pending callbacks.
     private func discardScheduledAudio() {
+        finishCrossfade()
         generation += 1
         node.stop()
     }
@@ -248,12 +348,14 @@ final class Player {
         runStartPosition = currentTime
     }
 
-    /// Runs 4× a second: position, A-B loop, play counting, sleep timer.
+    /// Runs 4× a second: position, crossfade, A-B loop, play counting, sleep timer, session saving.
     private func heartbeat() {
         if let deadline = sleepDeadline, Date() >= deadline {
             sleepDeadline = nil
             if isPlaying { pause() }
         }
+
+        if current != nil, Date().timeIntervalSince(lastSessionSave) > 10 { saveSession() }
 
         guard isPlaying, let file else { return }
         let fileSeconds = Double(file.length) / file.processingFormat.sampleRate
@@ -261,7 +363,7 @@ final class Player {
         // Last-resort end-of-song check by the clock: if more time has passed than is left in
         // the song (allowing for speed), move on even if the engine never reports the end.
         if let started = runStartedAt {
-            let elapsed = Date().timeIntervalSince(started) * Double(rate)
+            let elapsed = Date().timeIntervalSince(started) * effectiveRate
             if runStartPosition + elapsed >= fileSeconds + 0.75 {
                 finishCurrentSong(generation: generation)
                 return
@@ -290,17 +392,101 @@ final class Player {
             countedCurrent = true
             onTrackPlayed?(id)
         }
+
+        if canCrossfade, fadingNode == nil {
+            let remaining = (fileSeconds - seconds) / effectiveRate
+            if remaining > 0.4, remaining <= crossfade {
+                startCrossfade(over: remaining)
+            }
+        }
     }
 
     private func handleConfigurationChange() {
         // The system stopped the engine; rebuild the graph and resume where we were.
         let wasPlaying = isPlaying
+        finishCrossfade()
         wireGraph(format: graphFormat)
         installAnalyzerTap()
+        updateOutputRate()
         guard let file else { return }
         discardScheduledAudio()
         schedule(from: AVAudioFramePosition(currentTime * file.processingFormat.sampleRate))
         if wasPlaying { startOutput() }
+    }
+
+    // MARK: Crossfade
+
+    private var canCrossfade: Bool {
+        guard crossfade > 0, !bitPerfect, repeatMode != .one, !sleepAtEndOfTrack, loopEnd == nil,
+              let i = currentIndex else { return false }
+        return i + 1 < queue.count
+    }
+
+    /// Starts the next song on the other player and fades between the two.
+    private func startCrossfade(over seconds: Double) {
+        guard let i = currentIndex, i + 1 < queue.count else { return }
+        let nextIndex = i + 1
+        let track = queue[nextIndex]
+        guard FileManager.default.fileExists(atPath: track.url.path),
+              let newFile = try? AVAudioFile(forReading: track.url) else { return }
+        let format = newFile.processingFormat
+        // A sample-rate switch can't happen mid-fade; such songs change over normally.
+        if matchSampleRate, let current = graphFormat, current.sampleRate != format.sampleRate { return }
+
+        let outgoing = node
+        let incomingIndex = 1 - active
+        let incoming = players[incomingIndex]
+        incoming.stop()
+        if playerFormats[incomingIndex] != format {
+            engine.connect(incoming, to: deckMixer, fromBus: 0, toBus: incomingIndex, format: format)
+            playerFormats[incomingIndex] = format
+        }
+        incoming.volume = 0
+
+        // The outgoing song's end callback now belongs to an old generation and is ignored.
+        generation += 1
+        active = incomingIndex
+        becomeCurrent(index: nextIndex, file: newFile)
+        schedule(from: 0)
+        incoming.play()
+        runStartedAt = Date()
+        runStartPosition = 0
+        updateNowPlaying()
+        saveSession()
+
+        fadingNode = outgoing
+        fadeStart = Date()
+        fadeLength = max(seconds, 0.5)
+        let t = Timer(timeInterval: 1.0 / 30, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated { self?.updateCrossfade() }
+        }
+        RunLoop.main.add(t, forMode: .common)
+        fadeTimer = t
+    }
+
+    private func updateCrossfade() {
+        guard let outgoing = fadingNode, let start = fadeStart else {
+            finishCrossfade()
+            return
+        }
+        let t = min(1, Date().timeIntervalSince(start) / fadeLength)
+        // Equal-power curves keep the overall level steady through the overlap.
+        node.volume = Float(sin(t * .pi / 2))
+        outgoing.volume = Float(cos(t * .pi / 2))
+        if t >= 1 { finishCrossfade() }
+    }
+
+    /// Ends a crossfade at once: the outgoing song stops and the current one plays at full level.
+    private func finishCrossfade() {
+        fadeTimer?.invalidate()
+        fadeTimer = nil
+        if let outgoing = fadingNode {
+            outgoing.stop()
+            outgoing.volume = 1
+        }
+        fadingNode = nil
+        fadeStart = nil
+        node.volume = 1
     }
 
     // MARK: Transport
@@ -312,10 +498,12 @@ final class Player {
     }
 
     func pause() {
+        finishCrossfade()
         node.pause()
         isPlaying = false
         runStartedAt = nil
         updateNowPlaying()
+        saveSession()
     }
 
     func togglePlayPause() { isPlaying ? pause() : resume() }
@@ -353,12 +541,14 @@ final class Player {
         if engine.isRunning { engine.stop() }
         analyzer.reset()
         formatInfo = ""
+        qualityBadge = nil
         file = nil
         isPlaying = false
         currentIndex = nil
         currentTime = 0
         queue = []
         updateNowPlaying()
+        saveSession()
     }
 
     func seek(to seconds: Double) {
@@ -458,13 +648,13 @@ final class Player {
     func setBalance(_ value: Float) {
         balance = min(max(value, -1), 1)
         if abs(balance) < 0.03 { balance = 0 }
-        balanceMixer.pan = balance
+        balanceMixer.pan = bitPerfect ? 0 : balance
         UserDefaults.standard.set(balance, forKey: "balance")
     }
 
     func setLimiterEnabled(_ on: Bool) {
         limiterEnabled = on
-        limiter.bypass = !on
+        applyEffectBypass()
         UserDefaults.standard.set(on, forKey: "limiter")
     }
 
@@ -472,6 +662,50 @@ final class Player {
         volume = max(0, min(1, value))
         engine.mainMixerNode.outputVolume = volume
         UserDefaults.standard.set(volume, forKey: "volume")
+    }
+
+    func setCrossfade(_ seconds: Double) {
+        crossfade = min(max(seconds, 0), 12).rounded()
+        UserDefaults.standard.set(crossfade, forKey: "playback.crossfade")
+    }
+
+    func setEvenVolume(_ on: Bool) {
+        evenVolume = on
+        UserDefaults.standard.set(on, forKey: "playback.evenVolume")
+        if let track = current { applyLoudness(for: track) } else { gainNode.globalGain = 0 }
+    }
+
+    func setMatchSampleRate(_ on: Bool) {
+        matchSampleRate = on
+        UserDefaults.standard.set(on, forKey: "playback.matchSampleRate")
+        refreshOutputRate()
+    }
+
+    func setBitPerfect(_ on: Bool) {
+        bitPerfect = on
+        UserDefaults.standard.set(on, forKey: "playback.bitPerfect")
+        if on { finishCrossfade() }
+        applyEffectBypass()
+        if let track = current { applyLoudness(for: track) }
+        if isPlaying {
+            runStartedAt = Date()
+            runStartPosition = currentTime
+        }
+        refreshOutputRate()
+    }
+
+    func setResumeOnLaunch(_ on: Bool) {
+        resumeOnLaunch = on
+        UserDefaults.standard.set(on, forKey: "playback.resume")
+    }
+
+    /// In bit-perfect mode every effect is skipped; otherwise each follows its own setting.
+    private func applyEffectBypass() {
+        timePitch.bypass = bitPerfect
+        gainNode.bypass = bitPerfect
+        limiter.bypass = bitPerfect || !limiterEnabled
+        balanceMixer.pan = bitPerfect ? 0 : balance
+        equalizer.setForcedBypass(bitPerfect)
     }
 
     func setShuffle(_ on: Bool) {
@@ -497,11 +731,135 @@ final class Player {
 
     func cycleRepeat() { setRepeat(repeatMode.next) }
 
+    // MARK: Even Volume
+
+    private func applyLoudness(for track: Track) {
+        guard evenVolume, !bitPerfect else {
+            gainNode.globalGain = 0
+            return
+        }
+        if let loudness = loudnessCache[track.id] ?? track.loudness {
+            gainNode.globalGain = Loudness.gain(for: loudness)
+        } else {
+            gainNode.globalGain = 0
+            measureLoudness(of: track)
+        }
+    }
+
+    /// Measures the next song ahead of time so its level is right from the first second.
+    private func prepareLoudness(for track: Track?) {
+        guard evenVolume, let track, loudnessCache[track.id] == nil, track.loudness == nil else { return }
+        measureLoudness(of: track)
+    }
+
+    private func measureLoudness(of track: Track) {
+        guard measuring.insert(track.id).inserted else { return }
+        let id = track.id
+        let url = track.url
+        Task.detached(priority: .utility) { [weak self] in
+            let value = Loudness.measure(url)
+            await self?.loudnessMeasured(id: id, value: value)
+        }
+    }
+
+    private func loudnessMeasured(id: UUID, value: Float?) {
+        measuring.remove(id)
+        guard let value else { return }
+        loudnessCache[id] = value
+        onLoudnessMeasured?(id, value)
+        if current?.id == id, evenVolume, !bitPerfect {
+            gainNode.globalGain = Loudness.gain(for: value)
+        }
+    }
+
+    // MARK: Output sample rate
+
+    /// Switches the output device to the song's rate when Match Sample Rate or Bit-Perfect is on.
+    private func matchDeviceRate(to songRate: Double) {
+        guard matchSampleRate || bitPerfect, let device = AudioOutput.defaultDevice() else {
+            outputRate = nil
+            return
+        }
+        if originalDeviceRate == nil || originalDeviceRate?.device != device,
+           let rate = AudioOutput.sampleRate(of: device) {
+            originalDeviceRate = (device, rate)
+        }
+        if let target = AudioOutput.bestRate(for: songRate, on: device) {
+            AudioOutput.setSampleRate(target, on: device)
+        }
+        outputRate = AudioOutput.sampleRate(of: device)
+    }
+
+    private func updateOutputRate() {
+        guard matchSampleRate || bitPerfect, let device = AudioOutput.defaultDevice() else {
+            outputRate = nil
+            return
+        }
+        outputRate = AudioOutput.sampleRate(of: device)
+    }
+
+    private func refreshOutputRate() {
+        if matchSampleRate || bitPerfect, let file {
+            matchDeviceRate(to: file.processingFormat.sampleRate)
+        } else {
+            restoreDeviceRate()
+            outputRate = nil
+        }
+    }
+
+    private func restoreDeviceRate() {
+        guard let original = originalDeviceRate else { return }
+        AudioOutput.setSampleRate(original.rate, on: original.device)
+        originalDeviceRate = nil
+    }
+
+    // MARK: Session
+
+    private struct Session: Codable {
+        var queue: [UUID]
+        var source: [UUID]
+        var index: Int
+        var time: Double
+    }
+
+    /// Remembers the queue, song and position so the next launch can pick up from here.
+    func saveSession() {
+        lastSessionSave = Date()
+        let d = UserDefaults.standard
+        guard let i = currentIndex, !queue.isEmpty else {
+            d.removeObject(forKey: "playback.session")
+            return
+        }
+        let session = Session(queue: queue.map(\.id), source: sourceOrder.map(\.id), index: i, time: currentTime)
+        if let data = try? JSONEncoder().encode(session) { d.set(data, forKey: "playback.session") }
+    }
+
+    /// Reopens the last session, paused. Call once, after the library has loaded.
+    func restoreSession(tracksByID: [UUID: Track]) {
+        guard !didRestoreSession else { return }
+        didRestoreSession = true
+        guard resumeOnLaunch, current == nil,
+              let data = UserDefaults.standard.data(forKey: "playback.session"),
+              let session = try? JSONDecoder().decode(Session.self, from: data),
+              session.queue.indices.contains(session.index) else { return }
+        let currentID = session.queue[session.index]
+        let restored = session.queue.compactMap { tracksByID[$0] }
+        guard let index = restored.firstIndex(where: { $0.id == currentID }) else { return }
+        queue = restored
+        sourceOrder = session.source.compactMap { tracksByID[$0] }
+        if sourceOrder.isEmpty { sourceOrder = restored }
+        load(index: index, autoplay: false)
+        if session.time > 1, session.time < restored[index].duration - 2 {
+            seek(to: session.time)
+        }
+    }
+
     // MARK: Queue editing
 
     func playNext(_ tracks: [Track]) {
         guard let i = currentIndex else { play(tracks); return }
         queue.insert(contentsOf: tracks, at: i + 1)
+        prepareLoudness(for: tracks.first)
     }
 
     func addToQueue(_ tracks: [Track]) {
@@ -528,6 +886,18 @@ final class Player {
     func clearUpNext() {
         guard let i = currentIndex, i + 1 < queue.count else { return }
         queue.removeSubrange((i + 1)..<queue.count)
+    }
+
+    /// Keeps queued copies in step after the library edits a song's details.
+    func refresh(from tracksByID: [UUID: Track]) {
+        var changed = false
+        for i in queue.indices {
+            if let fresh = tracksByID[queue[i].id], fresh != queue[i] {
+                queue[i] = fresh
+                changed = true
+            }
+        }
+        if changed { updateNowPlaying() }
     }
 
     // MARK: Media keys & Control Center
@@ -585,7 +955,7 @@ final class Player {
             MPMediaItemPropertyAlbumTitle: t.album,
             MPMediaItemPropertyPlaybackDuration: t.duration,
             MPNowPlayingInfoPropertyElapsedPlaybackTime: currentTime,
-            MPNowPlayingInfoPropertyPlaybackRate: isPlaying ? Double(rate) : 0.0,
+            MPNowPlayingInfoPropertyPlaybackRate: isPlaying ? effectiveRate : 0.0,
         ]
         if let image = ArtworkCache.shared.image(for: t.artworkKey) {
             info[MPMediaItemPropertyArtwork] = MPMediaItemArtwork(boundsSize: image.size) { _ in image }

@@ -8,11 +8,13 @@ import AVFoundation
 /// animation step, so the bars move in time with what you hear instead of jumping 10×/s.
 final class Analyzer: @unchecked Sendable {
     static let bandCount = 16
+    static let wavePoints = 128
 
     private struct Slice {
         var bands: [Float]
         var vuL: Float
         var vuR: Float
+        var wave: [Float]
     }
 
     private let lock = NSLock()
@@ -21,6 +23,8 @@ final class Analyzer: @unchecked Sendable {
     private var shownBands = [Float](repeating: 0, count: bandCount)
     private var targetVU: [Float] = [0, 0]
     private var shownVU: [Float] = [0, 0]
+    private var targetWave = [Float](repeating: 0, count: wavePoints)
+    private var shownWave = [Float](repeating: 0, count: wavePoints)
     private var lastStep: Double = 0
     private let stepInterval = 1.0 / 45
 
@@ -60,7 +64,8 @@ final class Analyzer: @unchecked Sendable {
             slices.append(Slice(
                 bands: spectrum(l, r),
                 vuL: Self.vuNorm(vDSP.rootMeanSquare(l)),
-                vuR: Self.vuNorm(vDSP.rootMeanSquare(r))
+                vuR: Self.vuNorm(vDSP.rootMeanSquare(r)),
+                wave: Self.waveform(l, r)
             ))
             offset += n
         }
@@ -68,7 +73,8 @@ final class Analyzer: @unchecked Sendable {
             slices.append(Slice(
                 bands: [Float](repeating: 0, count: Self.bandCount),
                 vuL: Self.vuNorm(vDSP.rootMeanSquare(left)),
-                vuR: Self.vuNorm(vDSP.rootMeanSquare(right))
+                vuR: Self.vuNorm(vDSP.rootMeanSquare(right)),
+                wave: [Float](repeating: 0, count: Self.wavePoints)
             ))
         }
 
@@ -76,6 +82,22 @@ final class Analyzer: @unchecked Sendable {
         pending.append(contentsOf: slices)
         if pending.count > 12 { pending.removeFirst(pending.count - 12) } // never fall far behind
         lock.unlock()
+    }
+
+    /// The slice's shape, averaged down to `wavePoints` values between −1 and 1.
+    private static func waveform(_ l: UnsafeBufferPointer<Float>, _ r: UnsafeBufferPointer<Float>) -> [Float] {
+        let n = l.count
+        let step = max(1, n / wavePoints)
+        var out = [Float](repeating: 0, count: wavePoints)
+        for k in 0..<wavePoints {
+            let start = k * step
+            guard start < n else { break }
+            let end = min(start + step, n)
+            var sum: Float = 0
+            for i in start..<end { sum += (l[i] + r[i]) * 0.5 }
+            out[k] = sum / Float(end - start)
+        }
+        return out
     }
 
     private func spectrum(_ l: UnsafeBufferPointer<Float>, _ r: UnsafeBufferPointer<Float>) -> [Float] {
@@ -136,11 +158,16 @@ final class Analyzer: @unchecked Sendable {
             }
             targetBands = slice.bands
             targetVU = [slice.vuL, slice.vuR]
+            targetWave = slice.wave
         } else {
             // No audio arriving (paused/stopped): let everything fall.
             for i in 0..<Self.bandCount { targetBands[i] *= 0.8 }
             targetVU[0] *= 0.85
             targetVU[1] *= 0.85
+            for i in 0..<Self.wavePoints { targetWave[i] *= 0.8 }
+        }
+        for i in 0..<Self.wavePoints {
+            shownWave[i] += (targetWave[i] - shownWave[i]) * 0.5
         }
 
         // Fast attack, slower release: bars jump on a beat and fall back smoothly.
@@ -161,6 +188,14 @@ final class Analyzer: @unchecked Sendable {
         return shownBands
     }
 
+    /// The current waveform, `wavePoints` values between −1 and 1.
+    func readWaveform() -> [Float] {
+        lock.lock()
+        defer { lock.unlock() }
+        advanceIfDue()
+        return shownWave
+    }
+
     /// 0 = left, 1 = right. Returns 0…~1.08 on the VU scale (−20 … +3 VU).
     func readVU(_ channel: Int) -> Float {
         lock.lock()
@@ -176,6 +211,8 @@ final class Analyzer: @unchecked Sendable {
         shownBands = targetBands
         targetVU = [0, 0]
         shownVU = [0, 0]
+        targetWave = [Float](repeating: 0, count: Self.wavePoints)
+        shownWave = targetWave
         lock.unlock()
     }
 

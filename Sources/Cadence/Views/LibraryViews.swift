@@ -380,6 +380,17 @@ struct TrackTable: View {
                 }
             }
             .width(18)
+            TableColumn("♥", value: \.favoriteSortKey) { track in
+                Button {
+                    library.setFavorite([track.id], !track.isFavorite)
+                } label: {
+                    Image(systemName: track.isFavorite ? "heart.fill" : "heart")
+                        .foregroundStyle(track.isFavorite ? pal.accent : pal.secondaryText.opacity(0.35))
+                }
+                .buttonStyle(.plain)
+                .help(track.isFavorite ? "Remove from Favourites" : "Add to Favourites")
+            }
+            .width(22)
             TableColumn(pal.isRetro ? "TITLE" : "Title", value: \.title) { track in
                 Text(track.title)
                     .font(pal.listFont)
@@ -435,6 +446,19 @@ struct TrackTable: View {
         }
         Button("Play Next") { player.playNext(chosen) }
         Button("Add to Up Next") { player.addToQueue(chosen) }
+        Divider()
+        if chosen.allSatisfy(\.isFavorite) {
+            Button("Remove from Favourites") { library.setFavorite(ids, false) }
+        } else {
+            Button("Add to Favourites") { library.setFavorite(ids, true) }
+        }
+        Button("Edit Details…") { ui.editingTrackIDs = ids }
+        if let track = chosen.first, chosen.count == 1 {
+            Menu("Share Card") {
+                Button("Copy") { ShareCard.copy(track) }
+                Button("Save…") { ShareCard.save(track) }
+            }
+        }
         Divider()
         Menu("Add to Playlist") {
             Button("New Playlist from Selection") { ui.newPlaylist(in: library, with: chosen.map(\.id)) }

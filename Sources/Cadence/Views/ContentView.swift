@@ -8,17 +8,45 @@ struct ContentView: View {
     @Environment(Updater.self) private var updater
     @State private var search = ""
     @State private var showOptions = false
+    @Environment(\.openWindow) private var openWindow
+
+    private var palette: Palette {
+        var p = Palette.of(ui.theme)
+        if let accent = ui.accentChoice.color { p.accent = accent }
+        return p
+    }
 
     var body: some View {
-        @Bindable var ui = ui
-        let accent = ui.accentChoice.color
-        let pal: Palette = {
-            var p = Palette.of(ui.theme)
-            if let accent { p.accent = accent }
-            return p
-        }()
+        let pal = palette
+        themedLayout(pal)
+            .searchable(text: $search, placement: .toolbar, prompt: "Songs, artists, albums")
+            .toolbar { toolbarItems(pal) }
+            .dropDestination(for: URL.self) { urls, _ in
+                Task { await library.importFiles(from: urls) }
+                return true
+            }
+            .onKeyPress(.space) {
+                if player.current == nil { player.play(library.defaultOrder) } else { player.togglePlayPause() }
+                return .handled
+            }
+            .modifier(ContentSheets())
+            .tracksWindowVisibility()
+    }
 
-        VStack(spacing: 0) {
+    private func themedLayout(_ pal: Palette) -> some View {
+        layout(pal)
+            .background(pal.background ?? .clear)
+            .font(pal.isTerminal ? Font.system(size: 13, design: .monospaced) : nil)
+            .overlay { ThemeOverlay(pal: pal) }
+            .frame(minWidth: pal.isRetro ? 1000 : 820, minHeight: pal.isRetro ? 680 : 520)
+            .themed(ui.theme, accent: ui.accentChoice.color)
+            .toolbarBackground(pal.toolbar ?? .clear, for: .windowToolbar)
+            .toolbarBackground(pal.toolbar == nil ? .automatic : .visible, for: .windowToolbar)
+    }
+
+    private func layout(_ pal: Palette) -> some View {
+        @Bindable var ui = ui
+        return VStack(spacing: 0) {
             if pal.isRetro { RetroConsole() }
             NavigationSplitView {
                 Sidebar()
@@ -36,80 +64,54 @@ struct ContentView: View {
                     .inspectorColumnWidth(min: 260, ideal: 300, max: 420)
             }
         }
-        .background(pal.background ?? .clear)
-        .font(pal.isTerminal ? Font.system(size: 13, design: .monospaced) : nil)
-        .overlay {
-            if pal.isTerminal { Scanlines().opacity(0.08).ignoresSafeArea() }
-        }
-        .frame(minWidth: pal.isRetro ? 1000 : 820, minHeight: pal.isRetro ? 680 : 520)
-        .themed(ui.theme, accent: accent)
-        .toolbarBackground(pal.toolbar ?? .clear, for: .windowToolbar)
-        .toolbarBackground(pal.toolbar == nil ? .automatic : .visible, for: .windowToolbar)
-        .searchable(text: $search, placement: .toolbar, prompt: "Songs, artists, albums")
-        .toolbar {
-            ToolbarItem {
-                if let status = library.importStatus {
-                    HStack(spacing: 6) {
-                        ProgressView().controlSize(.small)
-                        Text(status).font(.caption).foregroundStyle(.secondary)
-                    }
-                }
-            }
-            ToolbarItem {
-                Button { library.presentImportPanel() } label: {
-                    Label("Import Music", systemImage: "plus.rectangle.on.folder")
-                }
-                .help("Import music files or folders")
-            }
-            ToolbarItem {
-                Button { showOptions.toggle() } label: {
-                    Label("Playback Options", systemImage: "slider.horizontal.3")
-                }
-                .help("Speed, balance, sleep timer, A-B repeat, bookmarks")
-                .popover(isPresented: $showOptions, arrowEdge: .bottom) {
-                    PlaybackOptionsView()
-                        .themed(ui.theme, accent: accent)
-                }
-            }
-            ToolbarItem {
-                Button { ui.showQueue.toggle() } label: {
-                    Label("Up Next", systemImage: "list.bullet")
-                }
-                .help("Show Up Next")
-            }
-            ToolbarItem(placement: .primaryAction) {
-                if ui.showVisualizer {
-                    MiniVisualizer()
-                        .frame(width: 104, height: 22)
-                        .environment(\.palette, pal)
-                        .help("Visualizer (⌃⌘V to hide)")
+    }
+
+    @ToolbarContentBuilder
+    private func toolbarItems(_ pal: Palette) -> some ToolbarContent {
+        ToolbarItem {
+            if let status = library.importStatus {
+                HStack(spacing: 6) {
+                    ProgressView().controlSize(.small)
+                    Text(status).font(.caption).foregroundStyle(.secondary)
                 }
             }
         }
-        .dropDestination(for: URL.self) { urls, _ in
-            Task { await library.importFiles(from: urls) }
-            return true
-        }
-        .onKeyPress(.space) {
-            if player.current == nil { player.play(library.defaultOrder) } else { player.togglePlayPause() }
-            return .handled
-        }
-        .alert("Rename Playlist", isPresented: Binding(
-            get: { ui.renamingPlaylistID != nil },
-            set: { if !$0 { ui.renamingPlaylistID = nil } }
-        )) {
-            TextField("Name", text: $ui.renameText)
-            Button("Rename") {
-                if let id = ui.renamingPlaylistID { library.rename(id, to: ui.renameText) }
-                ui.renamingPlaylistID = nil
+        ToolbarItem {
+            Button { library.presentImportPanel() } label: {
+                Label("Import Music", systemImage: "plus.rectangle.on.folder")
             }
-            Button("Cancel", role: .cancel) { ui.renamingPlaylistID = nil }
+            .help("Import music files or folders")
         }
-        .sheet(isPresented: Binding(get: { updater.isPromptShown }, set: { updater.isPromptShown = $0 })) {
-            UpdatePromptView()
-                .interactiveDismissDisabled()
+        ToolbarItem {
+            Button { showOptions.toggle() } label: {
+                Label("Playback Options", systemImage: "slider.horizontal.3")
+            }
+            .help("Speed, balance, crossfade, sleep timer, A-B repeat, bookmarks")
+            .popover(isPresented: $showOptions, arrowEdge: .bottom) {
+                PlaybackOptionsView()
+                    .themed(ui.theme, accent: ui.accentChoice.color)
+            }
         }
-        .tracksWindowVisibility()
+        ToolbarItem {
+            Button { openWindow(id: "nowplaying") } label: {
+                Label("Now Playing", systemImage: "opticaldisc")
+            }
+            .help("Turntable and lyrics (⌥⌘P)")
+        }
+        ToolbarItem {
+            Button { ui.showQueue.toggle() } label: {
+                Label("Up Next", systemImage: "list.bullet")
+            }
+            .help("Show Up Next")
+        }
+        ToolbarItem(placement: .primaryAction) {
+            if ui.showVisualizer {
+                MiniVisualizer()
+                    .frame(width: 104, height: 22)
+                    .environment(\.palette, pal)
+                    .help("Visualizer (⌃⌘V to hide)")
+            }
+        }
     }
 
     @ViewBuilder
@@ -119,6 +121,16 @@ struct ContentView: View {
             SongsView(search: search)
         case .albums:
             AlbumsView(search: search)
+        case .artists:
+            ArtistsView(search: search)
+        case .favorites:
+            SmartListView(
+                title: "Favourites", subtitle: "Songs you've hearted.",
+                systemImage: "heart", tracks: library.favorites, search: search,
+                emptyMessage: "Click the heart next to a song, or press ⌘L while it plays."
+            )
+        case .yearInMusic:
+            YearInMusicView()
         case .recentlyPlayed:
             SmartListView(
                 title: "Recently Played", subtitle: "Your last 100 songs, newest first.",
@@ -151,6 +163,13 @@ struct ContentView: View {
             } else {
                 ContentUnavailableView("Playlist Not Found", systemImage: "music.note.list")
             }
+        case .smartPlaylist(let id):
+            if let smart = library.smartPlaylist(id) {
+                SmartPlaylistView(smart: smart, search: search)
+                    .id(id)
+            } else {
+                ContentUnavailableView("Playlist Not Found", systemImage: "gearshape.2")
+            }
         case .folder(let id):
             if let folder = library.folder(id) {
                 FolderView(folder: folder, search: search)
@@ -175,10 +194,13 @@ struct Sidebar: View {
             Section {
                 Label("Songs", systemImage: "music.note").tag(SidebarItem.songs)
                 Label("Albums", systemImage: "square.stack").tag(SidebarItem.albums)
+                Label("Artists", systemImage: "music.mic").tag(SidebarItem.artists)
+                Label("Favourites", systemImage: "heart").tag(SidebarItem.favorites)
                 Label("Recently Played", systemImage: "clock").tag(SidebarItem.recentlyPlayed)
                 Label("Most Played", systemImage: "flame").tag(SidebarItem.mostPlayed)
                 Label("Least Played", systemImage: "tortoise").tag(SidebarItem.leastPlayed)
                 Label("Duplicates", systemImage: "doc.on.doc").tag(SidebarItem.duplicates)
+                Label("Your Year", systemImage: "sparkles").tag(SidebarItem.yearInMusic)
             } header: {
                 sectionHeader(pal.isRetro ? "LIBRARY" : "Library")
             }
@@ -191,6 +213,18 @@ struct Sidebar: View {
                             Button("Delete Playlist", role: .destructive) {
                                 if ui.selection == .playlist(playlist.id) { ui.selection = .songs }
                                 library.deletePlaylist(playlist.id)
+                            }
+                        }
+                }
+                ForEach(library.smartPlaylists) { smart in
+                    Label(smart.name, systemImage: "gearshape.2")
+                        .tag(SidebarItem.smartPlaylist(smart.id))
+                        .contextMenu {
+                            Button("Play") { player.play(library.tracks(in: smart)) }
+                            Button("Edit Rules…") { ui.editingSmartPlaylistID = smart.id }
+                            Button("Delete Smart Playlist", role: .destructive) {
+                                if ui.selection == .smartPlaylist(smart.id) { ui.selection = .songs }
+                                library.deleteSmartPlaylist(smart.id)
                             }
                         }
                 }
@@ -221,19 +255,41 @@ struct Sidebar: View {
         }
         .listBackground(pal.sidebar)
         .safeAreaInset(edge: .bottom) {
-            HStack(spacing: 8) {
-                Button { ui.newPlaylist(in: library) } label: {
-                    Label(pal.isRetro ? "MIXTAPE" : "Playlist", systemImage: "plus")
-                }
-                .help("New playlist (⌘N)")
-                Button { library.presentAddFolderPanel() } label: {
-                    Label(pal.isRetro ? "FOLDER" : "Folder", systemImage: "folder.badge.plus")
-                }
-                .help("Add a music folder (⇧⌘O)")
+            // Full labels when they fit; icons only in a narrow sidebar. Labels never wrap.
+            ViewThatFits(in: .horizontal) {
+                sidebarButtons(iconsOnly: false)
+                sidebarButtons(iconsOnly: true)
             }
             .buttonStyle(AdaptiveKeyStyle())
             .padding(10)
             .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+
+    private func sidebarButtons(iconsOnly: Bool) -> some View {
+        HStack(spacing: 8) {
+            Button { ui.newPlaylist(in: library) } label: {
+                buttonLabel(pal.isRetro ? "MIXTAPE" : "Playlist", "plus", iconsOnly: iconsOnly)
+            }
+            .help("New playlist (⌘N)")
+            Button { ui.newSmartPlaylist(in: library) } label: {
+                buttonLabel(pal.isRetro ? "SMART" : "Smart", "gearshape.2", iconsOnly: iconsOnly)
+            }
+            .help("New smart playlist that fills itself by rules (⌥⌘N)")
+            Button { library.presentAddFolderPanel() } label: {
+                buttonLabel(pal.isRetro ? "FOLDER" : "Folder", "folder.badge.plus", iconsOnly: true)
+            }
+            .help("Add a music folder (⇧⌘O)")
+        }
+        .fixedSize()
+    }
+
+    @ViewBuilder
+    private func buttonLabel(_ title: String, _ symbol: String, iconsOnly: Bool) -> some View {
+        if iconsOnly {
+            Label(title, systemImage: symbol).labelStyle(.iconOnly)
+        } else {
+            Label(title, systemImage: symbol).lineLimit(1).fixedSize()
         }
     }
 
@@ -272,5 +328,64 @@ struct EmptyLibraryView: View {
             }
             .buttonStyle(AdaptiveKeyStyle())
         }
+    }
+}
+
+/// Scanlines for Terminal, paper grain for Paper.
+private struct ThemeOverlay: View {
+    let pal: Palette
+
+    var body: some View {
+        if pal.isTerminal {
+            Scanlines().opacity(0.08).ignoresSafeArea()
+        } else if pal.isPaper {
+            PaperGrain().opacity(0.6).ignoresSafeArea()
+        }
+    }
+}
+
+/// The main window's rename alert and its sheets (update, edit details, smart playlist rules).
+private struct ContentSheets: ViewModifier {
+    @Environment(Library.self) private var library
+    @Environment(UIState.self) private var ui
+    @Environment(Updater.self) private var updater
+
+    func body(content: Content) -> some View {
+        @Bindable var ui = ui
+        return content
+            .alert("Rename Playlist", isPresented: renaming) {
+                TextField("Name", text: $ui.renameText)
+                Button("Rename") {
+                    if let id = ui.renamingPlaylistID { library.rename(id, to: ui.renameText) }
+                    ui.renamingPlaylistID = nil
+                }
+                Button("Cancel", role: .cancel) { ui.renamingPlaylistID = nil }
+            }
+            .sheet(isPresented: updatePrompt) {
+                UpdatePromptView()
+                    .interactiveDismissDisabled()
+            }
+            .sheet(isPresented: editingDetails) {
+                EditDetailsView(ids: ui.editingTrackIDs)
+            }
+            .sheet(isPresented: editingSmart) {
+                if let id = ui.editingSmartPlaylistID { SmartPlaylistEditor(id: id) }
+            }
+    }
+
+    private var renaming: Binding<Bool> {
+        Binding(get: { ui.renamingPlaylistID != nil }, set: { if !$0 { ui.renamingPlaylistID = nil } })
+    }
+
+    private var updatePrompt: Binding<Bool> {
+        Binding(get: { updater.isPromptShown }, set: { updater.isPromptShown = $0 })
+    }
+
+    private var editingDetails: Binding<Bool> {
+        Binding(get: { !ui.editingTrackIDs.isEmpty }, set: { if !$0 { ui.editingTrackIDs = [] } })
+    }
+
+    private var editingSmart: Binding<Bool> {
+        Binding(get: { ui.editingSmartPlaylistID != nil }, set: { if !$0 { ui.editingSmartPlaylistID = nil } })
     }
 }

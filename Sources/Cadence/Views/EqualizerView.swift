@@ -13,16 +13,10 @@ private struct EqualizerPanel: View {
     @Environment(Equalizer.self) private var eq
     @Environment(\.palette) private var pal
 
-    private let faderHeight: CGFloat = 170
+    @State private var savingPreset = false
+    @State private var newPresetName = ""
 
-    private var presetBinding: Binding<String> {
-        Binding(
-            get: { eq.presetName },
-            set: { name in
-                if let preset = EQPreset.all.first(where: { $0.name == name }) { eq.apply(preset) }
-            }
-        )
-    }
+    private let faderHeight: CGFloat = 170
 
     private var labelColor: Color { pal.isRetro ? Retro.cream.opacity(0.7) : pal.secondaryText }
 
@@ -30,12 +24,20 @@ private struct EqualizerPanel: View {
         VStack(alignment: .leading, spacing: 14) {
             if pal.isRetro { retroHeader } else { plainHeader }
 
-            Picker("Mode", selection: Binding(get: { eq.mode }, set: { eq.setMode($0) })) {
-                ForEach(EQMode.allCases) { Text($0.title).tag($0) }
+            HStack {
+                Picker("Mode", selection: Binding(get: { eq.mode }, set: { eq.setMode($0) })) {
+                    ForEach(EQMode.allCases) { Text($0.title).tag($0) }
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+                .frame(width: 320)
+                Spacer()
+                if eq.mode != .parametric {
+                    ResponseCurve(bands: eq.activeBands)
+                        .frame(width: 240, height: 36)
+                        .opacity(eq.isEnabled ? 1 : 0.5)
+                }
             }
-            .pickerStyle(.segmented)
-            .labelsHidden()
-            .frame(width: 320)
 
             Group {
                 if eq.mode == .parametric { parametricPanel } else { graphicPanel }
@@ -54,24 +56,74 @@ private struct EqualizerPanel: View {
             .opacity(eq.isEnabled ? 1 : 0.5)
 
             HStack(spacing: 10) {
-                footerLabel("Bass Boost")
-                Slider(value: Binding(get: { Double(eq.bassBoost) }, set: { eq.setBassBoost(Float($0)) }), in: 0...12)
-                    .frame(width: 180)
-                    .disabled(!eq.isEnabled)
-                Text(String(format: "+%.1f dB", eq.bassBoost))
-                    .font(.system(size: 10, design: .monospaced))
-                    .foregroundStyle(pal.isRetro ? Color.black.opacity(0.7) : pal.secondaryText)
-                    .frame(width: 60, alignment: .leading)
+                shelf("Bass", value: eq.bassBoost) { eq.setBassBoost($0) }
+                shelf("Treble", value: eq.treble) { eq.setTreble($0) }
                 Spacer()
-                footerLabel(eq.mode == .parametric
-                    ? "Drag the sliders to shape each band."
-                    : "Drag a slider to boost or cut. If loud songs distort, lower Pre.")
+                Toggle(isOn: Binding(get: { eq.autoPreamp }, set: { eq.setAutoPreamp($0) })) {
+                    footerLabel("Auto Preamp")
+                }
+                .toggleStyle(.switch)
+                .controlSize(.mini)
+                .help("Lowers the preamp by exactly as much as you boost, so loud songs don't distort")
             }
+            footerLabel(eq.mode == .parametric
+                ? "Drag the sliders to shape each band. Import AutoEq from the Preset menu to correct your headphones."
+                : (eq.autoPreamp ? "Drag a slider to boost or cut. Pre follows your boosts automatically." : "Drag a slider to boost or cut. If loud songs distort, lower Pre or turn on Auto Preamp."))
+        }
+        .alert("Save Preset", isPresented: $savingPreset) {
+            TextField("Name", text: $newPresetName)
+            Button("Save") { eq.saveCurrent(as: newPresetName) }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("Saves the current bands, preamp, bass and treble.")
         }
         .padding(20)
         .frame(width: eq.mode == .graphic32 ? 920 : 720)
         .background {
             if pal.isRetro { BrushedMetal() } else if let bg = pal.background { bg } else { Color.clear }
+        }
+    }
+
+    private func shelf(_ title: String, value: Float, set: @escaping (Float) -> Void) -> some View {
+        HStack(spacing: 6) {
+            footerLabel(title)
+            Slider(value: Binding(get: { Double(value) }, set: { set(Float($0)) }), in: 0...12)
+                .frame(width: 140)
+                .disabled(!eq.isEnabled)
+            Text(String(format: "+%.1f dB", value))
+                .font(.system(size: 10, design: .monospaced))
+                .foregroundStyle(pal.isRetro ? Color.black.opacity(0.7) : pal.secondaryText)
+                .frame(width: 56, alignment: .leading)
+        }
+    }
+
+    /// Built-in presets, your saved ones, and saving / importing.
+    @ViewBuilder
+    private var presetMenuItems: some View {
+        Section("Built In") {
+            ForEach(EQPreset.all) { preset in
+                Button(preset.name) { eq.apply(preset) }
+            }
+        }
+        if !eq.userPresets.isEmpty {
+            Section("Saved") {
+                ForEach(eq.userPresets) { preset in
+                    Button(preset.name) { eq.apply(preset) }
+                }
+            }
+        }
+        Divider()
+        Button("Save Current as Preset…") {
+            newPresetName = eq.presetName == Equalizer.customName ? "" : eq.presetName
+            savingPreset = true
+        }
+        Button("Import AutoEq Headphone File…") { eq.presentAutoEqImport() }
+        if !eq.userPresets.isEmpty {
+            Menu("Delete Saved Preset") {
+                ForEach(eq.userPresets) { preset in
+                    Button(preset.name) { eq.deleteUserPreset(preset.id) }
+                }
+            }
         }
     }
 
@@ -129,7 +181,7 @@ private struct EqualizerPanel: View {
 
     private var parametricPanel: some View {
         VStack(alignment: .leading, spacing: 10) {
-            ResponseCurve(bands: eq.parametric, bassBoost: eq.bassBoost)
+            ResponseCurve(bands: eq.activeBands)
                 .frame(height: 130)
 
             ForEach(eq.parametric) { band in
@@ -159,23 +211,19 @@ private struct EqualizerPanel: View {
             Spacer()
             LEDButton(title: eq.isEnabled ? "ON" : "OFF", isOn: eq.isEnabled) { eq.setEnabled(!eq.isEnabled) }
             LCDGlass {
-                Text((eq.mode == .parametric ? "PARAMETRIC" : eq.presetName).uppercased())
+                Text(eq.presetName.uppercased())
                     .font(Retro.lcd(12))
                     .glow(Retro.lcdGreen, radius: 2)
                     .lineLimit(1)
             }
             .frame(width: 170, height: 32)
-            if eq.mode != .parametric {
-                Menu {
-                    ForEach(EQPreset.all) { preset in
-                        Button(preset.name) { eq.apply(preset) }
-                    }
-                } label: {
-                    Text("PRESET")
-                }
-                .menuStyle(.borderlessButton)
-                .fixedSize()
+            Menu {
+                presetMenuItems
+            } label: {
+                Text("PRESET")
             }
+            .menuStyle(.borderlessButton)
+            .fixedSize()
             Button("RESET") { eq.reset() }
                 .buttonStyle(RetroKeyStyle())
         }
@@ -188,18 +236,12 @@ private struct EqualizerPanel: View {
                 .toggleStyle(.switch)
                 .labelsHidden()
             Spacer()
-            if eq.mode != .parametric {
-                Picker("Preset", selection: presetBinding) {
-                    ForEach(EQPreset.all) { preset in
-                        Text(preset.name).tag(preset.name)
-                    }
-                    if eq.presetName == Equalizer.customName {
-                        Divider()
-                        Text(Equalizer.customName).tag(Equalizer.customName)
-                    }
-                }
-                .frame(width: 230)
+            Menu {
+                presetMenuItems
+            } label: {
+                Text("Preset: \(eq.presetName)")
             }
+            .fixedSize()
             Button("Reset") { eq.reset() }
                 .buttonStyle(AdaptiveKeyStyle())
         }
@@ -376,10 +418,9 @@ private struct ParametricRow: View {
 
 // MARK: - Response curve
 
-/// The combined frequency response of the parametric bands (approximated with RBJ biquads).
+/// The combined frequency response of every active band (approximated with RBJ biquads).
 private struct ResponseCurve: View {
     let bands: [ParametricBand]
-    let bassBoost: Float
     @Environment(\.palette) private var pal
 
     var body: some View {
@@ -387,30 +428,30 @@ private struct ResponseCurve: View {
         let grid = pal.isRetro ? Retro.cream : pal.secondaryText
         Canvas { gc, size in
             let fMin = 20.0, fMax = 20000.0, dbRange = 15.0
+            let compact = size.height < 60
             func x(_ f: Double) -> CGFloat { CGFloat(log10(f / fMin) / log10(fMax / fMin)) * size.width }
             func y(_ db: Double) -> CGFloat { size.height / 2 - CGFloat(db / dbRange) * size.height / 2 }
 
-            for f in [50.0, 100, 200, 500, 1000, 2000, 5000, 10000] {
-                gc.fill(Path(CGRect(x: x(f), y: 0, width: 0.5, height: size.height)), with: .color(grid.opacity(0.15)))
-            }
-            for db in [-12.0, -6, 6, 12] {
-                gc.fill(Path(CGRect(x: 0, y: y(db), width: size.width, height: 0.5)), with: .color(grid.opacity(0.12)))
+            if !compact {
+                for f in [50.0, 100, 200, 500, 1000, 2000, 5000, 10000] {
+                    gc.fill(Path(CGRect(x: x(f), y: 0, width: 0.5, height: size.height)), with: .color(grid.opacity(0.15)))
+                }
+                for db in [-12.0, -6, 6, 12] {
+                    gc.fill(Path(CGRect(x: 0, y: y(db), width: size.width, height: 0.5)), with: .color(grid.opacity(0.12)))
+                }
+                for (f, label) in [(100.0, "100"), (1000, "1k"), (10000, "10k")] {
+                    gc.draw(Text(label).font(.system(size: 8)).foregroundStyle(grid.opacity(0.6)), at: CGPoint(x: x(f) + 10, y: size.height - 7))
+                }
             }
             gc.fill(Path(CGRect(x: 0, y: y(0), width: size.width, height: 1)), with: .color(grid.opacity(0.35)))
-            for (f, label) in [(100.0, "100"), (1000, "1k"), (10000, "10k")] {
-                gc.draw(Text(label).font(.system(size: 8)).foregroundStyle(grid.opacity(0.6)), at: CGPoint(x: x(f) + 10, y: size.height - 7))
-            }
 
             var curve = Path()
             var fill = Path()
-            let steps = 180
+            let steps = compact ? 90 : 180
             for i in 0...steps {
                 let f = fMin * pow(fMax / fMin, Double(i) / Double(steps))
                 var db = 0.0
-                for band in bands { db += Self.response(band, at: f) }
-                if bassBoost > 0 {
-                    db += Self.response(ParametricBand(kind: .lowShelf, frequency: 90, gain: bassBoost, q: 0.7), at: f)
-                }
+                for band in bands { db += Equalizer.response(band, at: f) }
                 let point = CGPoint(x: x(f), y: y(min(max(db, -dbRange), dbRange)))
                 if i == 0 {
                     curve.move(to: point)
@@ -422,58 +463,9 @@ private struct ResponseCurve: View {
             fill.addLine(to: CGPoint(x: size.width, y: y(0)))
             fill.closeSubpath()
             gc.fill(fill, with: .color(accent.opacity(0.15)))
-            gc.stroke(curve, with: .color(accent), lineWidth: 2)
+            gc.stroke(curve, with: .color(accent), lineWidth: compact ? 1.5 : 2)
         }
         .background(RoundedRectangle(cornerRadius: 6).fill(Color.black.opacity(pal.theme == .normal ? 0.04 : 0.3)))
         .clipShape(RoundedRectangle(cornerRadius: 6))
-    }
-
-    /// Magnitude in dB of one band at frequency `f` (48 kHz reference).
-    static func response(_ band: ParametricBand, at f: Double) -> Double {
-        let fs = 48000.0
-        let f0 = min(Double(band.frequency), fs / 2 * 0.99)
-        let w0 = 2 * Double.pi * f0 / fs
-        let cosw = cos(w0)
-        let alpha = sin(w0) / (2 * Double(band.q))
-        let a = pow(10, Double(band.gain) / 40)
-        let sq = 2 * sqrt(a) * alpha
-
-        var b0 = 1.0, b1 = 0.0, b2 = 0.0, a0 = 1.0, a1 = 0.0, a2 = 0.0
-        switch band.kind {
-        case .bell:
-            b0 = 1 + alpha * a; b1 = -2 * cosw; b2 = 1 - alpha * a
-            a0 = 1 + alpha / a; a1 = -2 * cosw; a2 = 1 - alpha / a
-        case .lowShelf:
-            b0 = a * ((a + 1) - (a - 1) * cosw + sq)
-            b1 = 2 * a * ((a - 1) - (a + 1) * cosw)
-            b2 = a * ((a + 1) - (a - 1) * cosw - sq)
-            a0 = (a + 1) + (a - 1) * cosw + sq
-            a1 = -2 * ((a - 1) + (a + 1) * cosw)
-            a2 = (a + 1) + (a - 1) * cosw - sq
-        case .highShelf:
-            b0 = a * ((a + 1) + (a - 1) * cosw + sq)
-            b1 = -2 * a * ((a - 1) + (a + 1) * cosw)
-            b2 = a * ((a + 1) + (a - 1) * cosw - sq)
-            a0 = (a + 1) - (a - 1) * cosw + sq
-            a1 = 2 * ((a - 1) - (a + 1) * cosw)
-            a2 = (a + 1) - (a - 1) * cosw - sq
-        case .lowPass:
-            b0 = (1 - cosw) / 2; b1 = 1 - cosw; b2 = (1 - cosw) / 2
-            a0 = 1 + alpha; a1 = -2 * cosw; a2 = 1 - alpha
-        case .highPass:
-            b0 = (1 + cosw) / 2; b1 = -(1 + cosw); b2 = (1 + cosw) / 2
-            a0 = 1 + alpha; a1 = -2 * cosw; a2 = 1 - alpha
-        case .notch:
-            b0 = 1; b1 = -2 * cosw; b2 = 1
-            a0 = 1 + alpha; a1 = -2 * cosw; a2 = 1 - alpha
-        }
-
-        let w = 2 * Double.pi * f / fs
-        let numRe = b0 + b1 * cos(w) + b2 * cos(2 * w)
-        let numIm = -(b1 * sin(w) + b2 * sin(2 * w))
-        let denRe = a0 + a1 * cos(w) + a2 * cos(2 * w)
-        let denIm = -(a1 * sin(w) + a2 * sin(2 * w))
-        let mag2 = (numRe * numRe + numIm * numIm) / max(denRe * denRe + denIm * denIm, 1e-12)
-        return 10 * log10(max(mag2, 1e-12))
     }
 }

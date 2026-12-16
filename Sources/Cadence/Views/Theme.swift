@@ -1,7 +1,7 @@
 import SwiftUI
 
 enum AppTheme: String, CaseIterable, Identifiable {
-    case pitchBlack, normal, retro, synthwave, terminal
+    case pitchBlack, normal, retro, synthwave, terminal, paper
     var id: String { rawValue }
 
     var title: String {
@@ -11,6 +11,7 @@ enum AppTheme: String, CaseIterable, Identifiable {
         case .retro: return "Retro Deck"
         case .synthwave: return "Synthwave"
         case .terminal: return "Terminal"
+        case .paper: return "Paper"
         }
     }
 
@@ -18,7 +19,7 @@ enum AppTheme: String, CaseIterable, Identifiable {
     var colorScheme: ColorScheme? {
         switch self {
         case .normal: return nil
-        case .pitchBlack, .retro, .synthwave, .terminal: return .dark
+        case .pitchBlack, .retro, .synthwave, .terminal, .paper: return .dark
         }
     }
 
@@ -30,6 +31,7 @@ enum AppTheme: String, CaseIterable, Identifiable {
         case .retro: return "3"
         case .synthwave: return "4"
         case .terminal: return "5"
+        case .paper: return "6"
         }
     }
 }
@@ -61,6 +63,7 @@ struct Palette {
     var isPitchBlack: Bool { theme == .pitchBlack }
     var isTerminal: Bool { theme == .terminal }
     var isSynthwave: Bool { theme == .synthwave }
+    var isPaper: Bool { theme == .paper }
 
     static func of(_ theme: AppTheme) -> Palette {
         switch theme {
@@ -133,6 +136,21 @@ struct Palette {
                 barLine: green.opacity(0.5),
                 visualizer: [green],
                 eqPanel: Color(red: 0.0, green: 0.05, blue: 0.018)
+            )
+        case .paper:
+            return Palette(
+                theme: theme,
+                background: Paper.sheet, sidebar: Paper.sidebar,
+                text: Paper.chalk, secondaryText: Paper.chalk.opacity(0.55),
+                accent: Paper.red, numbers: Paper.chalk.opacity(0.6),
+                listFont: .system(size: 13, design: .serif),
+                headingFont: Paper.hand(32), glow: 0,
+                buttonFill: Paper.chalk, buttonText: Paper.sheet,
+                toolbar: Paper.sheet,
+                barBackground: AnyShapeStyle(Paper.sidebar),
+                barLine: Paper.chalk.opacity(0.22),
+                visualizer: [Paper.chalk, Paper.red],
+                eqPanel: Paper.raised
             )
         }
     }
@@ -240,6 +258,7 @@ struct AdaptiveKeyStyle: ButtonStyle {
         case .terminal:
             // [ BUTTON ] — outlined, fills green while pressed
             configuration.label
+                .lineLimit(1)
                 .font(.system(size: 12, weight: .bold, design: .monospaced))
                 .foregroundStyle(configuration.isPressed ? Color.black : pal.accent)
                 .padding(.horizontal, 10)
@@ -250,6 +269,7 @@ struct AdaptiveKeyStyle: ButtonStyle {
                 .contentShape(Rectangle())
         case .synthwave:
             configuration.label
+                .lineLimit(1)
                 .font(.system(size: 12, weight: .bold, design: .rounded))
                 .foregroundStyle(.white)
                 .padding(.horizontal, 14)
@@ -263,8 +283,26 @@ struct AdaptiveKeyStyle: ButtonStyle {
                 )
                 .shadow(color: pal.accent.opacity(0.7), radius: configuration.isPressed ? 3 : 8)
                 .contentShape(Capsule())
+        case .paper:
+            // Chalk outline, drawn twice slightly apart so it looks hand-drawn.
+            configuration.label
+                .lineLimit(1)
+                .font(Paper.hand(14))
+                .foregroundStyle(configuration.isPressed ? Paper.red : Paper.chalk)
+                .padding(.horizontal, 12)
+                .padding(.vertical, 4)
+                .background {
+                    ZStack {
+                        RoundedRectangle(cornerRadius: 7).strokeBorder(Paper.chalk.opacity(0.75), lineWidth: 1.3)
+                        RoundedRectangle(cornerRadius: 9).strokeBorder(Paper.chalk.opacity(0.3), lineWidth: 1)
+                            .rotationEffect(.degrees(-0.8))
+                            .offset(x: 1, y: 0.6)
+                    }
+                }
+                .contentShape(Rectangle())
         case .pitchBlack, .normal:
             configuration.label
+                .lineLimit(1)
                 .font(.system(size: 12, weight: .semibold))
                 .foregroundStyle(pal.buttonText)
                 .padding(.horizontal, 12)
@@ -278,11 +316,14 @@ struct AdaptiveKeyStyle: ButtonStyle {
 /// The small visualizer at the top right of the window.
 struct MiniVisualizer: View {
     @Environment(Player.self) private var player
+    @Environment(UIState.self) private var ui
     @Environment(\.palette) private var pal
     @Environment(\.visualsActive) private var visualsActive
 
     var body: some View {
-        if pal.isRetro {
+        if ui.waveVisualizer && !pal.isRetro {
+            WaveView(lineWidth: 1.5, gain: 2.5)
+        } else if pal.isRetro {
             SpectrumView(analyzer: player.analyzer, segments: 6)
                 .padding(3)
                 .background(RoundedRectangle(cornerRadius: 4).fill(Color.black))
@@ -347,5 +388,50 @@ struct SynthwaveGrid: View {
             }
         }
         .allowsHitTesting(false)
+    }
+}
+
+/// Colours and fonts for the Paper theme: chalk and red ink on dark paper.
+enum Paper {
+    static let sheet = Color(red: 0.125, green: 0.115, blue: 0.105)
+    static let sidebar = Color(red: 0.10, green: 0.092, blue: 0.085)
+    static let raised = Color(red: 0.16, green: 0.148, blue: 0.135)
+    static let chalk = Color(red: 0.93, green: 0.90, blue: 0.83)
+    static let red = Color(red: 0.90, green: 0.31, blue: 0.24)
+
+    static func hand(_ size: CGFloat) -> Font { .custom("Noteworthy-Bold", size: size) }
+}
+
+/// Fibres and specks of dark paper. Drawn from a fixed seed, so it doesn't change between frames.
+struct PaperGrain: View {
+    var body: some View {
+        Canvas { gc, size in
+            var seed: UInt64 = 0x9E3779B97F4A7C15
+            func next() -> CGFloat {
+                seed = seed &* 6364136223846793005 &+ 1442695040888963407
+                return CGFloat(seed >> 33) / CGFloat(UInt64(1) << 31)
+            }
+            let specks = Int(size.width * size.height / 900)
+            for _ in 0..<min(specks, 6000) {
+                let x = next() * size.width, y = next() * size.height
+                let r = 0.4 + next() * 0.9
+                let light = next() > 0.5
+                gc.fill(
+                    Path(ellipseIn: CGRect(x: x, y: y, width: r, height: r)),
+                    with: .color(light ? Paper.chalk.opacity(0.05) : Color.black.opacity(0.18))
+                )
+            }
+            for _ in 0..<min(specks / 12, 400) {
+                let x = next() * size.width, y = next() * size.height
+                let len = 4 + next() * 10
+                let angle = next() * .pi
+                var p = Path()
+                p.move(to: CGPoint(x: x, y: y))
+                p.addLine(to: CGPoint(x: x + cos(angle) * len, y: y + sin(angle) * len))
+                gc.stroke(p, with: .color(Paper.chalk.opacity(0.035)), lineWidth: 0.6)
+            }
+        }
+        .allowsHitTesting(false)
+        .drawingGroup()
     }
 }

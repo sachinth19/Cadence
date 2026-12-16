@@ -49,6 +49,8 @@ struct CadenceApp: App {
                 .onAppear {
                     updater.appLaunched()
                     player.onTrackPlayed = { [library] id in library.markPlayed(id) }
+                    player.onLoudnessMeasured = { [library] id, value in library.setLoudness(id, value) }
+                    player.restoreSession(tracksByID: library.tracksByID)
                     appDelegate.setOpenHandler { [library, player] urls in
                         Task { @MainActor in
                             let tracks = await library.importFiles(from: urls)
@@ -69,12 +71,22 @@ struct CadenceApp: App {
                 }
         }
         .defaultSize(width: 1220, height: 820)
-        .commands { CadenceCommands(library: library, player: player, ui: ui, updater: updater) }
+        .commands { CadenceCommands(library: library, player: player, equalizer: equalizer, ui: ui, updater: updater) }
 
         Settings {
             SettingsView()
                 .environment(updater)
+                .environment(player)
+                .environment(library)
         }
+
+        Window("Now Playing", id: "nowplaying") {
+            NowPlayingView()
+                .environment(library)
+                .environment(player)
+                .environment(ui)
+        }
+        .defaultSize(width: 860, height: 660)
 
         Window("Equalizer", id: "equalizer") {
             EqualizerView()
@@ -111,6 +123,7 @@ struct CadenceApp: App {
 struct CadenceCommands: Commands {
     let library: Library
     let player: Player
+    let equalizer: Equalizer
     let ui: UIState
     let updater: Updater
     @Environment(\.openWindow) private var openWindow
@@ -139,22 +152,33 @@ struct CadenceCommands: Commands {
             Toggle("Tint with Album Colours", isOn: Binding(get: { ui.artworkBackground }, set: { ui.setArtworkBackground($0) }))
             Toggle("Show Visualizer", isOn: Binding(get: { ui.showVisualizer }, set: { ui.setShowVisualizer($0) }))
                 .keyboardShortcut("v", modifiers: [.command, .control])
+            Toggle("Wave Visualizer", isOn: Binding(get: { ui.waveVisualizer }, set: { ui.setWaveVisualizer($0) }))
             Divider()
         }
 
         CommandGroup(before: .windowList) {
             Button("Mini Player") { openWindow(id: "mini") }
                 .keyboardShortcut("m", modifiers: [.command, .shift])
+            Button("Now Playing") { openWindow(id: "nowplaying") }
+                .keyboardShortcut("p", modifiers: [.command, .option])
             Divider()
         }
 
         CommandGroup(replacing: .newItem) {
             Button("New Playlist") { ui.newPlaylist(in: library) }
                 .keyboardShortcut("n")
+            Button("New Smart Playlist") {
+                openWindow(id: "main")
+                ui.newSmartPlaylist(in: library)
+            }
+            .keyboardShortcut("n", modifiers: [.command, .option])
             Button("Import Music…") { library.presentImportPanel() }
                 .keyboardShortcut("o")
             Button("Add Folder…") { library.presentAddFolderPanel() }
                 .keyboardShortcut("o", modifiers: [.command, .shift])
+            Divider()
+            Button("Back Up Library…") { library.presentBackupPanel() }
+            Button("Restore from Backup…") { library.presentRestorePanel() }
         }
 
         CommandMenu("Controls") {
@@ -188,6 +212,25 @@ struct CadenceCommands: Commands {
                 if let track = player.current { library.addBookmark(trackID: track.id, time: player.currentTime) }
             }
             .keyboardShortcut("d")
+            Button(player.current.map { library.isFavorite($0.id) } == true ? "Remove from Favourites" : "Add to Favourites") {
+                if let track = player.current { library.setFavorite([track.id], !library.isFavorite(track.id)) }
+            }
+            .keyboardShortcut("l")
+            .disabled(player.current == nil)
+            Button("Edit Details of Current Song…") {
+                if let track = player.current {
+                    openWindow(id: "main")
+                    ui.editingTrackIDs = [track.id]
+                }
+            }
+            .keyboardShortcut("i")
+            .disabled(player.current == nil)
+            Menu("Share Card") {
+                Button("Copy") { if let track = player.current { ShareCard.copy(track) } }
+                Button("Save…") { if let track = player.current { ShareCard.save(track) } }
+            }
+            .disabled(player.current == nil)
+            Divider()
             Toggle("Limiter", isOn: Binding(get: { player.limiterEnabled }, set: { player.setLimiterEnabled($0) }))
             Button("Reset Balance") { player.setBalance(0) }
             Divider()
@@ -205,6 +248,7 @@ struct CadenceCommands: Commands {
                 .keyboardShortcut("u", modifiers: [.command, .option])
             Button("Equalizer") { openWindow(id: "equalizer") }
                 .keyboardShortcut("e", modifiers: [.command, .option])
+            Button("Import AutoEq Headphone File…") { equalizer.presentAutoEqImport() }
         }
     }
 }

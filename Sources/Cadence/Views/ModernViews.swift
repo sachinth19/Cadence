@@ -15,10 +15,13 @@ struct ModernPlayerBar: View {
             HStack(spacing: 10) {
                 ArtworkView(key: player.current?.artworkKey, size: 46, cornerRadius: pal.isPitchBlack ? 4 : 6)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(player.current?.title ?? "Not Playing")
-                        .font(pal.isTerminal ? Font.system(size: 13, weight: .bold, design: .monospaced) : Font.headline)
-                        .foregroundStyle(pal.text)
-                        .lineLimit(1)
+                    HStack(spacing: 6) {
+                        Text(player.current?.title ?? "Not Playing")
+                            .font(titleFont)
+                            .foregroundStyle(pal.text)
+                            .lineLimit(1)
+                        if let track = player.current { FavoriteButton(trackID: track.id) }
+                    }
                     Text(player.current.map { "\($0.artist) — \($0.album)" } ?? " ")
                         .font(.subheadline)
                         .foregroundStyle(pal.secondaryText)
@@ -29,7 +32,7 @@ struct ModernPlayerBar: View {
 
             VStack(spacing: 4) {
                 ModernTransport()
-                ModernScrubber()
+                if pal.isPaper { PaperWaveScrubber() } else { ModernScrubber() }
                 StatusBadges()
             }
             .frame(maxWidth: 560)
@@ -39,9 +42,10 @@ struct ModernPlayerBar: View {
                 ModernVolume()
                 EQSwitch()
                 iconButton("slider.vertical.3", on: equalizer.isEnabled, help: "Open Equalizer (⌥⌘E)") { openWindow(id: "equalizer") }
+                iconButton("opticaldisc", on: false, help: "Now Playing: turntable and lyrics (⌥⌘P)") { openWindow(id: "nowplaying") }
                 iconButton("list.bullet", on: ui.showQueue, help: "Up Next") { ui.showQueue.toggle() }
             }
-            .frame(width: 270, alignment: .trailing)
+            .frame(width: 290, alignment: .trailing)
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 10)
@@ -52,6 +56,12 @@ struct ModernPlayerBar: View {
                 .frame(height: 1)
                 .shadow(color: pal.barLine.opacity(pal.glow > 0 ? 0.9 : 0), radius: pal.glow)
         }
+    }
+
+    private var titleFont: Font {
+        if pal.isPaper { return Paper.hand(15) }
+        if pal.isTerminal { return .system(size: 13, weight: .bold, design: .monospaced) }
+        return .headline
     }
 
     private func iconButton(_ symbol: String, on: Bool, help: String, action: @escaping () -> Void) -> some View {
@@ -226,13 +236,22 @@ struct StatusBadges: View {
 
     private var badges: [String] {
         var out: [String] = []
-        if player.rate != 1 { out.append(PlaybackOptionsView.speedLabel(player.rate)) }
+        if player.bitPerfect {
+            out.append("BIT-PERFECT")
+        } else if let badge = player.qualityBadge {
+            out.append(badge)
+        }
+        if let rate = player.outputRate {
+            let k = rate / 1000
+            out.append(k.truncatingRemainder(dividingBy: 1) == 0 ? String(format: "OUT %.0f KHZ", k) : String(format: "OUT %.1f KHZ", k))
+        }
+        if player.rate != 1 && !player.bitPerfect { out.append(PlaybackOptionsView.speedLabel(player.rate)) }
         if player.sleepAtEndOfTrack { out.append("SLEEP: END OF SONG") }
         if let deadline = player.sleepDeadline {
             out.append("SLEEP \(max(1, Int((deadline.timeIntervalSinceNow / 60).rounded(.up)))) MIN")
         }
         if player.loopStart != nil { out.append(player.loopEnd == nil ? "A–" : "A–B") }
-        if player.balance != 0 { out.append(player.balance < 0 ? "BAL L" : "BAL R") }
+        if player.balance != 0 && !player.bitPerfect { out.append(player.balance < 0 ? "BAL L" : "BAL R") }
         return out
     }
 }

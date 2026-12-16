@@ -5,6 +5,7 @@ struct RetroConsole: View {
     @Environment(Player.self) private var player
     @Environment(Equalizer.self) private var equalizer
     @Environment(UIState.self) private var ui
+    @Environment(Library.self) private var library
     @Environment(\.openWindow) private var openWindow
 
     var body: some View {
@@ -58,7 +59,22 @@ struct RetroConsole: View {
                     Text("CADENCE").engraved(.system(size: 13, weight: .black).width(.expanded))
                     Text("STEREO CASSETTE DECK  ·  HI-FI DIGITAL AUDIO SYSTEM").engraved()
                     Spacer()
-                    Text("MODEL CD-2").engraved()
+                    if let track = player.current {
+                        let loved = library.isFavorite(track.id)
+                        Button {
+                            library.setFavorite([track.id], !loved)
+                        } label: {
+                            Label("LOVE", systemImage: loved ? "heart.fill" : "heart")
+                        }
+                        .buttonStyle(SmallKeyStyle(lit: loved))
+                        .help("Add the current song to Favourites (⌘L)")
+                    }
+                    Button { openWindow(id: "nowplaying") } label: {
+                        Label("TURNTABLE", systemImage: "opticaldisc")
+                    }
+                    .buttonStyle(SmallKeyStyle(lit: false))
+                    .help("Turntable and lyrics (⌥⌘P)")
+                    Text("MODEL CD-3").engraved()
                 }
             }
             .padding(.horizontal, 16)
@@ -215,5 +231,27 @@ struct RetroScrubber: View {
         )
         .disabled(player.current == nil)
         .help("Seek")
+    }
+}
+
+/// A small faceplate key for the deck's bottom strip.
+private struct SmallKeyStyle: ButtonStyle {
+    let lit: Bool
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(.system(size: 8, weight: .heavy).width(.expanded))
+            .foregroundStyle(lit ? Retro.red : Color.black.opacity(0.72))
+            .padding(.horizontal, 7)
+            .padding(.vertical, 2)
+            .background(
+                RoundedRectangle(cornerRadius: 3, style: .continuous)
+                    .fill(LinearGradient(
+                        colors: configuration.isPressed ? [Color(white: 0.62), Color(white: 0.74)] : [Color(white: 0.95), Color(white: 0.72)],
+                        startPoint: .top, endPoint: .bottom
+                    ))
+            )
+            .overlay(RoundedRectangle(cornerRadius: 3, style: .continuous).strokeBorder(.black.opacity(0.4), lineWidth: 0.8))
+            .contentShape(Rectangle())
     }
 }

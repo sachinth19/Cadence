@@ -3,6 +3,26 @@
 All notable changes to this project are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.12.0] - 2026-12-16
+
+### Added
+- Reopens on the song, position and queue you left off.
+- Paper theme: chalk and red ink on dark paper, with a hand-drawn wave as the seek bar (⌃⌘6).
+- Now Playing window (⌥⌘P) with a spinning turntable, a live wave and synced lyrics from .lrc files or the song's tags.
+- Wave option for the small visualizer (View → Wave Visualizer).
+- Crossfade between songs, up to 12 seconds.
+- Even Volume: loud and quiet songs play at a similar level.
+- Hi-Res output: switches your Mac's output to each song's sample rate, with a Bit-Perfect mode that skips every effect. Lossless, Hi-Res and output rate badges.
+- Saved equalizer presets, AutoEq headphone import (ParametricEQ.txt and GraphicEQ.txt), auto preamp and a treble control. Response curve in every mode; parametric mode now has up to 10 bands.
+- Artists page; songs with several singers appear under each of them.
+- Favourites, with a heart on every song (⌘L).
+- Smart playlists that fill themselves by rules, with three ready-made examples.
+- Edit song details and covers inside Cadence (⌘I). Music files are not modified.
+- Your Year in Music: top songs, artists and albums, minutes listened and busiest month.
+- Share cards: the cover and song name as a picture to copy or save.
+- Backup and restore of playlists, favourites, play history, edits and settings.
+- Settings → Playback and Settings → Library.
+
 ## [0.11.0] - 2026-12-15
 
 ### Added

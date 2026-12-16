@@ -163,10 +163,92 @@ struct ReleaseNotesView: View {
 struct SettingsView: View {
     var body: some View {
         TabView {
+            PlaybackSettingsView()
+                .tabItem { Label("Playback", systemImage: "play.circle") }
+            LibrarySettingsView()
+                .tabItem { Label("Library", systemImage: "music.note.house") }
             UpdatesSettingsView()
                 .tabItem { Label("Updates", systemImage: "arrow.down.circle") }
         }
-        .frame(width: 460)
+        .frame(width: 500)
+    }
+}
+
+struct PlaybackSettingsView: View {
+    @Environment(Player.self) private var player
+
+    var body: some View {
+        Form {
+            Section {
+                Toggle(
+                    "Reopen where you stopped",
+                    isOn: Binding(get: { player.resumeOnLaunch }, set: { player.setResumeOnLaunch($0) })
+                )
+                LabeledContent("Crossfade") {
+                    HStack {
+                        Slider(value: Binding(get: { player.crossfade }, set: { player.setCrossfade($0) }), in: 0...12, step: 1)
+                            .frame(width: 180)
+                        Text(player.crossfade == 0 ? "Off" : "\(Int(player.crossfade)) seconds")
+                            .monospacedDigit()
+                            .frame(width: 80, alignment: .leading)
+                    }
+                }
+                .disabled(player.bitPerfect)
+                Toggle(
+                    "Even Volume",
+                    isOn: Binding(get: { player.evenVolume }, set: { player.setEvenVolume($0) })
+                )
+                .disabled(player.bitPerfect)
+            } footer: {
+                Text("Even Volume measures each song the first time it plays and brings it to a similar level.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+
+            Section {
+                Toggle(
+                    "Match output sample rate",
+                    isOn: Binding(get: { player.matchSampleRate }, set: { player.setMatchSampleRate($0) })
+                )
+                Toggle(
+                    "Bit-Perfect",
+                    isOn: Binding(get: { player.bitPerfect }, set: { player.setBitPerfect($0) })
+                )
+            } header: {
+                Text("Hi-Res Output")
+            } footer: {
+                Text("Matching switches your Mac's output to each song's sample rate (for example 96 kHz), so nothing is resampled. Bit-Perfect also skips speed, balance, EQ, Even Volume and crossfade, so the samples reach your DAC unchanged. Keep Cadence's volume at 100% and use your Mac's or DAC's volume. Your output's original rate is restored when Cadence quits.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+        }
+        .formStyle(.grouped)
+        .padding(.vertical, 8)
+    }
+}
+
+struct LibrarySettingsView: View {
+    @Environment(Library.self) private var library
+
+    var body: some View {
+        Form {
+            Section {
+                HStack {
+                    Button("Back Up…") { library.presentBackupPanel() }
+                    Button("Restore…") { library.presentRestorePanel() }
+                }
+            } header: {
+                Text("Backup")
+            } footer: {
+                Text("A backup holds your playlists, smart playlists, favourites, play counts and history, bookmarks, edited song details and settings. Songs are matched by where they are on disk, so restore on a Mac with the same music folders.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+            Section {
+                LabeledContent("Songs", value: library.tracks.count.formatted())
+                LabeledContent("Favourites", value: library.favorites.count.formatted())
+                LabeledContent("Plays recorded", value: library.history.count.formatted())
+            }
+        }
+        .formStyle(.grouped)
+        .padding(.vertical, 8)
     }
 }
 

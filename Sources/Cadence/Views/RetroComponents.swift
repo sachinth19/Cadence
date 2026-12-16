@@ -316,6 +316,7 @@ struct RetroKeyStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         let down = configuration.isPressed || latched
         return configuration.label
+            .lineLimit(1)
             .font(.system(size: 10, weight: .heavy).width(.expanded))
             .foregroundStyle(Color.black.opacity(0.75))
             .padding(.horizontal, 10)

@@ -38,6 +38,34 @@ struct PlaybackOptionsView: View {
             }
             .toggleStyle(.switch)
 
+            Toggle(isOn: Binding(get: { player.evenVolume }, set: { player.setEvenVolume($0) })) {
+                VStack(alignment: .leading, spacing: 1) {
+                    Text("Even Volume")
+                    Text("Brings loud and quiet songs to a similar level.")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+            }
+            .toggleStyle(.switch)
+            .disabled(player.bitPerfect)
+
+            section("Crossfade") {
+                HStack(spacing: 8) {
+                    Slider(value: Binding(get: { player.crossfade }, set: { player.setCrossfade($0) }), in: 0...12, step: 1)
+                    Text(player.crossfade == 0 ? "Off" : "\(Int(player.crossfade)) s")
+                        .font(.caption.monospacedDigit())
+                        .foregroundStyle(.secondary)
+                        .frame(width: 34, alignment: .trailing)
+                }
+                .disabled(player.bitPerfect)
+            }
+
+            if player.bitPerfect {
+                Text("Bit-Perfect is on, so speed, balance, EQ, Even Volume and crossfade are skipped. Turn it off in Settings → Playback.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+
             Divider()
 
             section("Sleep Timer") {
