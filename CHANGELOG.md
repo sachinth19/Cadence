@@ -3,6 +3,18 @@
 All notable changes to this project are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.13.0] - 2026-12-17
+
+### Added
+- Internet radio (⇧⌘R) with live stations in Malayalam, Hindi, Tamil, Telugu, Kannada, Bengali, Marathi, Punjabi, Gujarati, Odia, Assamese and Urdu, all of India and the world. Station search, favourite and recent stations, and the song that's on where the station sends it.
+- Missing lyrics are looked up on LRCLIB and saved. Can be turned off in Settings → Playback.
+- Full-screen lyrics over the blurred cover (⌥⌘L), lit word by word where the lyrics have word times.
+- Lyrics timing correction for each song.
+- The line being sung is shown in the player bar.
+- Skip Silence leaves out quiet gaps at the start and end of songs.
+- Sound Details (⌥⌘D) shows what's in the file, what Cadence does to it and where it plays.
+- Updates are checked once a day while Cadence is open, and can download by themselves and install when you quit.
+
 ## [0.12.0] - 2026-12-16
 
 ### Added

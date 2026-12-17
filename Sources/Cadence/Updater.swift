@@ -12,7 +12,8 @@ struct ReleaseInfo: Equatable {
 
 /// Checks GitHub Releases for a newer Cadence, shows the update prompt, and installs updates.
 ///
-/// - At launch (if automatic checks are on) it looks for a newer release and prompts.
+/// - At launch and then once a day (if automatic checks are on) it looks for a newer release and prompts.
+/// - With automatic installs on, it downloads the update quietly and swaps it in when Cadence quits.
 /// - "Remind Me Later" hides the prompt for the next 5 launches.
 /// - "Update" downloads the release zip, checks it is Cadence, swaps it in and relaunches.
 @MainActor
@@ -35,7 +36,14 @@ final class Updater {
     /// Drives the update sheet.
     var isPromptShown = false
     private(set) var automaticChecks: Bool
+    /// Download updates without asking and install them when Cadence quits.
+    private(set) var autoInstall: Bool
     private(set) var lastChecked: Date?
+    /// An update that's downloaded and waiting for Cadence to quit.
+    private(set) var readyToInstall: ReleaseInfo?
+    @ObservationIgnored private var pendingApp: URL?
+    @ObservationIgnored private var dailyTimer: Timer?
+    @ObservationIgnored private var quitObserver: NSObjectProtocol?
 
     private let defaults = UserDefaults.standard
     @ObservationIgnored private var didHandleLaunch = false
@@ -51,7 +59,13 @@ final class Updater {
 
     init() {
         automaticChecks = defaults.object(forKey: "update.automatic") as? Bool ?? true
+        autoInstall = defaults.bool(forKey: "update.autoInstall")
         lastChecked = defaults.object(forKey: "update.lastChecked") as? Date
+        quitObserver = NotificationCenter.default.addObserver(
+            forName: NSApplication.willTerminateNotification, object: nil, queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated { self?.installPendingOnQuit() }
+        }
     }
 
     // MARK: Launch
@@ -60,6 +74,7 @@ final class Updater {
     func appLaunched() {
         guard !didHandleLaunch else { return }
         didHandleLaunch = true
+        startDailyChecks()
         guard automaticChecks else { return }
         let snoozed = defaults.integer(forKey: "update.snoozeLaunches")
         if snoozed > 0 {
@@ -68,6 +83,20 @@ final class Updater {
             return
         }
         Task { await check(userInitiated: false) }
+    }
+
+    /// While Cadence stays open, looks again once a day.
+    private func startDailyChecks() {
+        let t = Timer(timeInterval: 3600, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self, self.automaticChecks, self.readyToInstall == nil, !self.isPromptShown else { return }
+                if let last = self.lastChecked, Date().timeIntervalSince(last) < 86_400 { return }
+                if self.defaults.integer(forKey: "update.snoozeLaunches") > 0 { return }
+                Task { await self.check(userInitiated: false) }
+            }
+        }
+        RunLoop.main.add(t, forMode: .common)
+        dailyTimer = t
     }
 
     // MARK: Checking
@@ -88,7 +117,11 @@ final class Updater {
             defaults.set(lastChecked, forKey: "update.lastChecked")
             if Self.isVersion(release.version, newerThan: currentVersion) {
                 phase = .available(release)
-                isPromptShown = true
+                if autoInstall && !userInitiated {
+                    if readyToInstall?.version != release.version { await prepareQuietly(release) }
+                } else {
+                    isPromptShown = true
+                }
             } else {
                 phase = .upToDate
             }
@@ -154,21 +187,70 @@ final class Updater {
         defaults.set(on, forKey: "update.automatic")
     }
 
+    func setAutoInstall(_ on: Bool) {
+        autoInstall = on
+        defaults.set(on, forKey: "update.autoInstall")
+        if on, let release = availableRelease, readyToInstall == nil {
+            Task { await prepareQuietly(release) }
+        }
+    }
+
+    /// Installs the downloaded update now and reopens Cadence.
+    func restartToUpdate() {
+        guard let app = pendingApp else { return }
+        pendingApp = nil
+        do {
+            try relaunch(replacing: Bundle.main.bundleURL, with: app)
+        } catch {
+            phase = .failed("The update couldn't be installed. \(error.localizedDescription)")
+        }
+    }
+
     // MARK: Installing
 
     func installUpdate() {
+        if pendingApp != nil {
+            restartToUpdate()
+            return
+        }
         guard let release = availableRelease else { return }
         Task { await install(release) }
     }
 
     private func install(_ release: ReleaseInfo) async {
+        do {
+            let newApp = try await download(release)
+            try relaunch(replacing: Bundle.main.bundleURL, with: newApp)
+        } catch {
+            phase = .failed("The update couldn't be installed. \(error.localizedDescription)")
+        }
+    }
+
+    /// Downloads in the background; the update goes in when Cadence quits.
+    private func prepareQuietly(_ release: ReleaseInfo) async {
+        do {
+            let newApp = try await download(release)
+            pendingApp = newApp
+            readyToInstall = release
+            phase = .available(release)
+        } catch {
+            phase = .available(release)
+        }
+    }
+
+    private func installPendingOnQuit() {
+        guard let app = pendingApp else { return }
+        pendingApp = nil
+        try? startInstaller(replacing: Bundle.main.bundleURL, with: app, reopen: false)
+    }
+
+    /// Downloads and unpacks a release, checks it is Cadence, and returns the new app.
+    private func download(_ release: ReleaseInfo) async throws -> URL {
         let appURL = Bundle.main.bundleURL
         let parent = appURL.deletingLastPathComponent()
         guard FileManager.default.isWritableFile(atPath: parent.path) else {
-            phase = .failed("Cadence can't replace itself in \(parent.path). Download the update from the release page instead.")
-            return
+            throw UpdateError.notWritable(parent.path)
         }
-
         do {
             phase = .downloading(0)
             let work = FileManager.default.temporaryDirectory
@@ -193,10 +275,7 @@ final class Updater {
             guard newInfo?["CFBundleIdentifier"] as? String == Bundle.main.bundleIdentifier else {
                 throw UpdateError.badArchive
             }
-
-            try relaunch(replacing: appURL, with: newApp)
-        } catch {
-            phase = .failed("The update couldn't be installed. \(error.localizedDescription)")
+            return newApp
         }
     }
 
@@ -223,11 +302,17 @@ final class Updater {
 
     /// Hands over to a small script that waits for Cadence to quit, swaps the app and reopens it.
     private func relaunch(replacing appURL: URL, with newApp: URL) throws {
+        try startInstaller(replacing: appURL, with: newApp, reopen: true)
+        NSApp.terminate(nil)
+    }
+
+    /// Starts the script that swaps the app once Cadence has quit.
+    private func startInstaller(replacing appURL: URL, with newApp: URL, reopen: Bool) throws {
         let script = """
         #!/bin/sh
         while kill -0 "$1" 2>/dev/null; do sleep 0.2; done
         rm -rf "$2" && /usr/bin/ditto "$3" "$2" && /usr/bin/xattr -dr com.apple.quarantine "$2" 2>/dev/null
-        /usr/bin/open "$2"
+        if [ "$4" = "1" ]; then /usr/bin/open "$2"; fi
         """
         let scriptURL = newApp.deletingLastPathComponent().appendingPathComponent("install.sh")
         try script.write(to: scriptURL, atomically: true, encoding: .utf8)
@@ -239,9 +324,9 @@ final class Updater {
             String(ProcessInfo.processInfo.processIdentifier),
             appURL.path,
             newApp.path,
+            reopen ? "1" : "0",
         ]
         try process.run()
-        NSApp.terminate(nil)
     }
 
     private func run(_ tool: String, _ arguments: [String]) async throws {
@@ -276,13 +361,14 @@ final class Updater {
 }
 
 enum UpdateError: LocalizedError {
-    case server, noDownload, badArchive
+    case server, noDownload, badArchive, notWritable(String)
 
     var errorDescription: String? {
         switch self {
         case .server: return "GitHub didn't respond as expected."
         case .noDownload: return "The latest release has no download attached yet."
         case .badArchive: return "The downloaded file isn't a valid Cadence app."
+        case .notWritable(let path): return "Cadence can't replace itself in \(path). Download the update from the release page instead."
         }
     }
 }

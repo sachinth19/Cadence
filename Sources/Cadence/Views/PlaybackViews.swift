@@ -38,6 +38,15 @@ struct PlaybackOptionsView: View {
             }
             .toggleStyle(.switch)
 
+            Toggle(isOn: Binding(get: { player.skipSilence }, set: { player.setSkipSilence($0) })) {
+                VStack(alignment: .leading, spacing: 1) {
+                    Text("Skip Silence")
+                    Text("Leaves out quiet gaps at the start and end of songs.")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+            }
+            .toggleStyle(.switch)
+
             Toggle(isOn: Binding(get: { player.evenVolume }, set: { player.setEvenVolume($0) })) {
                 VStack(alignment: .leading, spacing: 1) {
                     Text("Even Volume")

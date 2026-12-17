@@ -16,6 +16,20 @@ enum AudioOutput {
         return status == noErr && device != 0 ? device : nil
     }
 
+    /// e.g. "MacBook Air Speakers" or the name of a USB DAC.
+    static func name(of device: AudioDeviceID) -> String? {
+        var address = AudioObjectPropertyAddress(
+            mSelector: kAudioObjectPropertyName,
+            mScope: kAudioObjectPropertyScopeGlobal,
+            mElement: kAudioObjectPropertyElementMain
+        )
+        var name: Unmanaged<CFString>?
+        var size = UInt32(MemoryLayout<Unmanaged<CFString>?>.size)
+        let status = AudioObjectGetPropertyData(device, &address, 0, nil, &size, &name)
+        guard status == noErr, let value = name?.takeRetainedValue() else { return nil }
+        return value as String
+    }
+
     static func sampleRate(of device: AudioDeviceID) -> Double? {
         var address = AudioObjectPropertyAddress(
             mSelector: kAudioDevicePropertyNominalSampleRate,

@@ -1,4 +1,5 @@
 import SwiftUI
+import Accelerate
 import AppKit
 import AVFoundation
 import CoreAudio
@@ -42,6 +43,12 @@ final class Player {
     private(set) var bitPerfect = false
     /// Reopen on the same song, position and queue.
     private(set) var resumeOnLaunch = true
+    /// Leaves out quiet stretches at the start and end of songs.
+    private(set) var skipSilence = false
+    /// What's in the current file, for Sound Details.
+    private(set) var fileInfo: SoundFileInfo?
+    /// Gain Even Volume applies to the current song, in dB.
+    private(set) var evenVolumeGain: Float = 0
 
     /// When set, playback pauses at this time.
     private(set) var sleepDeadline: Date?
@@ -56,6 +63,10 @@ final class Player {
     @ObservationIgnored var onTrackPlayed: ((UUID) -> Void)?
     /// Called when Even Volume has measured a song.
     @ObservationIgnored var onLoudnessMeasured: ((UUID, Float) -> Void)?
+    /// Called when the current song changes (nil when playback stops).
+    @ObservationIgnored var onCurrentChanged: ((Track?) -> Void)?
+    /// Radio and the music player take turns.
+    @ObservationIgnored weak var radio: Radio?
     @ObservationIgnored private var countedCurrent = false
 
     /// Spectrum, waveform and VU levels for the displays (fed by a tap after the EQ).
@@ -89,6 +100,9 @@ final class Player {
     @ObservationIgnored private var graphFormat: AVAudioFormat?
     /// Frame the current schedule started from (player sample time is relative to it).
     @ObservationIgnored private var segmentStartFrame: AVAudioFramePosition = 0
+    /// Where the song's sound starts and ends (the whole file unless Skip Silence trims it).
+    @ObservationIgnored private var startFrame: AVAudioFramePosition = 0
+    @ObservationIgnored private var endFrame: AVAudioFramePosition = 0
     /// Bumped whenever scheduled audio is discarded, so stale completion callbacks are ignored.
     @ObservationIgnored private var generation = 0
     /// The generation whose end has already been handled, so a song only "finishes" once.
@@ -150,6 +164,7 @@ final class Player {
         matchSampleRate = d.bool(forKey: "playback.matchSampleRate")
         bitPerfect = d.bool(forKey: "playback.bitPerfect")
         if d.object(forKey: "playback.resume") != nil { resumeOnLaunch = d.bool(forKey: "playback.resume") }
+        skipSilence = d.bool(forKey: "playback.skipSilence")
 
         for unit in players as [AVAudioNode] { engine.attach(unit) }
         for unit in [deckMixer, timePitch, gainNode, eqNode, limiter, balanceMixer] as [AVAudioNode] { engine.attach(unit) }
@@ -225,7 +240,7 @@ final class Player {
         connectGraph(for: newFile.processingFormat)
         becomeCurrent(index: index, file: newFile)
         node.volume = 1
-        schedule(from: 0)
+        schedule(from: startFrame)
 
         if autoplay { startOutput() } else { isPlaying = false }
         updateNowPlaying()
@@ -238,13 +253,82 @@ final class Player {
         file = newFile
         formatInfo = Self.describe(newFile, url: track.url)
         qualityBadge = Self.quality(of: newFile)
+        fileInfo = SoundFileInfo(file: newFile, url: track.url, duration: track.duration)
+        let bounds = skipSilence ? Self.silenceBounds(of: track.url) : nil
+        startFrame = bounds?.start ?? 0
+        endFrame = bounds?.end ?? newFile.length
         currentIndex = index
-        currentTime = 0
+        currentTime = Double(startFrame) / newFile.processingFormat.sampleRate
         countedCurrent = false
         loopStart = nil
         loopEnd = nil
         applyLoudness(for: track)
         prepareLoudness(for: upNext.first)
+        onCurrentChanged?(track)
+    }
+
+    /// The last frame to play: the file's end, or where its sound ends with Skip Silence.
+    private var songEnd: AVAudioFramePosition {
+        guard let file else { return 0 }
+        return endFrame > 0 ? min(endFrame, file.length) : file.length
+    }
+
+    /// Finds where sound begins in the first 15 seconds and ends in the last 20.
+    /// Nil when there's nothing worth trimming (less than half a second at either end).
+    nonisolated static func silenceBounds(of url: URL) -> (start: AVAudioFramePosition, end: AVAudioFramePosition)? {
+        guard let f = try? AVAudioFile(forReading: url) else { return nil }
+        let rate = f.processingFormat.sampleRate
+        let length = f.length
+        guard length > AVAudioFramePosition(rate * 30) else { return nil }
+        let threshold: Float = 0.0032   // about −50 dBFS
+        let chunk: AVAudioFrameCount = 8192
+        guard let buffer = AVAudioPCMBuffer(pcmFormat: f.processingFormat, frameCapacity: chunk) else { return nil }
+        let channels = Int(f.processingFormat.channelCount)
+
+        /// Index of the first (or last) frame in the buffer above the threshold.
+        func loud(first: Bool) -> Int? {
+            guard let data = buffer.floatChannelData else { return nil }
+            let n = Int(buffer.frameLength)
+            var peak: Float = 0
+            for c in 0..<channels {
+                var m: Float = 0
+                vDSP_maxmgv(data[c], 1, &m, vDSP_Length(n))
+                peak = max(peak, m)
+            }
+            guard peak > threshold else { return nil }
+            let range = first ? Array(0..<n) : Array((0..<n).reversed())
+            for i in range where (0..<channels).contains(where: { abs(data[$0][i]) > threshold }) { return i }
+            return nil
+        }
+
+        var start: AVAudioFramePosition = 0
+        let startLimit = AVAudioFramePosition(rate * 15)
+        while f.framePosition < startLimit {
+            let at = f.framePosition
+            do { try f.read(into: buffer, frameCount: chunk) } catch { break }
+            if buffer.frameLength == 0 { break }
+            if let i = loud(first: true) {
+                start = at + AVAudioFramePosition(i)
+                break
+            }
+        }
+        start = max(0, start - AVAudioFramePosition(rate * 0.05))
+        if start < AVAudioFramePosition(rate * 0.5) { start = 0 }
+
+        var end = length
+        var last: AVAudioFramePosition?
+        f.framePosition = max(0, length - AVAudioFramePosition(rate * 20))
+        while f.framePosition < length {
+            let at = f.framePosition
+            do { try f.read(into: buffer, frameCount: chunk) } catch { break }
+            if buffer.frameLength == 0 { break }
+            if let i = loud(first: false) { last = at + AVAudioFramePosition(i) }
+        }
+        if let last { end = min(length, last + AVAudioFramePosition(rate * 0.25)) }
+        if length - end < AVAudioFramePosition(rate * 0.5) { end = length }
+
+        guard start > 0 || end < length, end > start + AVAudioFramePosition(rate * 5) else { return nil }
+        return (start, end)
     }
 
     // MARK: Engine plumbing
@@ -320,9 +404,11 @@ final class Player {
 
     private func schedule(from frame: AVAudioFramePosition) {
         guard let file else { return }
-        let start = max(0, min(frame, file.length))
+        let end = songEnd
+        let start = max(0, min(frame, end))
         segmentStartFrame = start
-        let remaining = file.length - start
+        let remaining = end - start
+        _ = file
         guard remaining > 0 else { return }
 
         let gen = generation
@@ -335,6 +421,7 @@ final class Player {
     }
 
     private func startOutput() {
+        radio?.stop()
         if !engine.isRunning {
             do { try engine.start() } catch {
                 print("Cadence: audio engine failed to start: \(error)")
@@ -353,12 +440,14 @@ final class Player {
         if let deadline = sleepDeadline, Date() >= deadline {
             sleepDeadline = nil
             if isPlaying { pause() }
+            radio?.pause()
         }
 
         if current != nil, Date().timeIntervalSince(lastSessionSave) > 10 { saveSession() }
 
         guard isPlaying, let file else { return }
-        let fileSeconds = Double(file.length) / file.processingFormat.sampleRate
+        let end = songEnd
+        let fileSeconds = Double(end) / file.processingFormat.sampleRate
 
         // Last-resort end-of-song check by the clock: if more time has passed than is left in
         // the song (allowing for speed), move on even if the engine never reports the end.
@@ -375,7 +464,7 @@ final class Player {
         // Backup end-of-song check: the engine's "finished" callback can arrive late or not at all
         // when effects (speed, limiter) sit after the player, so also watch the position.
         let framesPlayed = segmentStartFrame + playerTime.sampleTime
-        if framesPlayed >= file.length {
+        if framesPlayed >= end {
             finishCurrentSong(generation: generation)
             return
         }
@@ -447,10 +536,10 @@ final class Player {
         generation += 1
         active = incomingIndex
         becomeCurrent(index: nextIndex, file: newFile)
-        schedule(from: 0)
+        schedule(from: startFrame)
         incoming.play()
         runStartedAt = Date()
-        runStartPosition = 0
+        runStartPosition = currentTime
         updateNowPlaying()
         saveSession()
 
@@ -492,6 +581,10 @@ final class Player {
     // MARK: Transport
 
     func resume() {
+        if let radio, radio.isActive {
+            radio.resume()
+            return
+        }
         guard current != nil, file != nil else { return }
         startOutput()
         updateNowPlaying()
@@ -506,7 +599,23 @@ final class Player {
         saveSession()
     }
 
-    func togglePlayPause() { isPlaying ? pause() : resume() }
+    func togglePlayPause() {
+        if let radio, radio.isActive {
+            radio.togglePlayPause()
+            return
+        }
+        isPlaying ? pause() : resume()
+    }
+
+    /// Pause from a media key or Control Center: the radio if it's on, else the music.
+    func pauseAnything() {
+        if let radio, radio.isActive { radio.pause() } else { pause() }
+    }
+
+    /// Before a radio station starts.
+    func pauseForRadio() {
+        if isPlaying { pause() }
+    }
 
     func next() {
         guard let i = currentIndex else { return }
@@ -547,14 +656,16 @@ final class Player {
         currentIndex = nil
         currentTime = 0
         queue = []
+        fileInfo = nil
         updateNowPlaying()
         saveSession()
+        onCurrentChanged?(nil)
     }
 
     func seek(to seconds: Double) {
         guard let file else { return }
         let frame = AVAudioFramePosition(max(0, seconds) * file.processingFormat.sampleRate)
-        if frame >= file.length {
+        if frame >= songEnd {
             finishCurrentSong(generation: generation)
             return
         }
@@ -590,7 +701,7 @@ final class Player {
             return
         }
         if repeatMode == .one {
-            seek(to: 0)
+            seek(to: file.map { Double(startFrame) / $0.processingFormat.sampleRate } ?? 0)
         } else {
             next()
         }
@@ -661,6 +772,7 @@ final class Player {
     func setVolume(_ value: Float) {
         volume = max(0, min(1, value))
         engine.mainMixerNode.outputVolume = volume
+        radio?.setVolume(volume)
         UserDefaults.standard.set(volume, forKey: "volume")
     }
 
@@ -672,7 +784,7 @@ final class Player {
     func setEvenVolume(_ on: Bool) {
         evenVolume = on
         UserDefaults.standard.set(on, forKey: "playback.evenVolume")
-        if let track = current { applyLoudness(for: track) } else { gainNode.globalGain = 0 }
+        if let track = current { applyLoudness(for: track) } else { setGain(0) }
     }
 
     func setMatchSampleRate(_ on: Bool) {
@@ -692,6 +804,11 @@ final class Player {
             runStartPosition = currentTime
         }
         refreshOutputRate()
+    }
+
+    func setSkipSilence(_ on: Bool) {
+        skipSilence = on
+        UserDefaults.standard.set(on, forKey: "playback.skipSilence")
     }
 
     func setResumeOnLaunch(_ on: Bool) {
@@ -735,15 +852,20 @@ final class Player {
 
     private func applyLoudness(for track: Track) {
         guard evenVolume, !bitPerfect else {
-            gainNode.globalGain = 0
+            setGain(0)
             return
         }
         if let loudness = loudnessCache[track.id] ?? track.loudness {
-            gainNode.globalGain = Loudness.gain(for: loudness)
+            setGain(Loudness.gain(for: loudness))
         } else {
-            gainNode.globalGain = 0
+            setGain(0)
             measureLoudness(of: track)
         }
+    }
+
+    private func setGain(_ db: Float) {
+        gainNode.globalGain = db
+        evenVolumeGain = db
     }
 
     /// Measures the next song ahead of time so its level is right from the first second.
@@ -768,7 +890,7 @@ final class Player {
         loudnessCache[id] = value
         onLoudnessMeasured?(id, value)
         if current?.id == id, evenVolume, !bitPerfect {
-            gainNode.globalGain = Loudness.gain(for: value)
+            setGain(Loudness.gain(for: value))
         }
     }
 
@@ -909,7 +1031,7 @@ final class Player {
             return .success
         }
         c.pauseCommand.addTarget { [weak self] _ in
-            Task { @MainActor in self?.pause() }
+            Task { @MainActor in self?.pauseAnything() }
             return .success
         }
         c.togglePlayPauseCommand.addTarget { [weak self] _ in
@@ -943,6 +1065,7 @@ final class Player {
     }
 
     private func updateNowPlaying() {
+        if radio?.isActive == true { return }
         let center = MPNowPlayingInfoCenter.default()
         guard let t = current else {
             center.nowPlayingInfo = nil
@@ -962,5 +1085,39 @@ final class Player {
         }
         center.nowPlayingInfo = info
         center.playbackState = isPlaying ? .playing : .paused
+    }
+}
+
+/// What's in a music file, for Sound Details.
+struct SoundFileInfo: Equatable {
+    let codec: String
+    let sampleRate: Double
+    let bits: Int
+    let channels: Int
+    let bytes: Int64
+    /// kbit/s, worked out from the file size and length.
+    let bitrate: Int
+
+    init(file: AVAudioFile, url: URL, duration: Double) {
+        let asbd = file.fileFormat.streamDescription.pointee
+        switch asbd.mFormatID {
+        case kAudioFormatLinearPCM: codec = url.pathExtension.lowercased().hasPrefix("aif") ? "AIFF (PCM)" : "WAV (PCM)"
+        case kAudioFormatFLAC: codec = "FLAC"
+        case kAudioFormatAppleLossless: codec = "Apple Lossless (ALAC)"
+        case kAudioFormatMPEGLayer3: codec = "MP3"
+        case kAudioFormatMPEG4AAC, kAudioFormatMPEG4AAC_HE, kAudioFormatMPEG4AAC_HE_V2: codec = "AAC"
+        case kAudioFormatOpus: codec = "Opus"
+        default: codec = url.pathExtension.uppercased()
+        }
+        sampleRate = file.fileFormat.sampleRate
+        var b = Int(asbd.mBitsPerChannel)
+        if b == 0, asbd.mFormatID == kAudioFormatFLAC || asbd.mFormatID == kAudioFormatAppleLossless {
+            b = [1: 16, 2: 20, 3: 24, 4: 32][Int(asbd.mFormatFlags)] ?? 16
+        }
+        bits = b
+        channels = Int(file.fileFormat.channelCount)
+        let size = (try? FileManager.default.attributesOfItem(atPath: url.path)[.size] as? NSNumber)?.int64Value ?? 0
+        bytes = size
+        bitrate = duration > 0 ? Int(Double(size) * 8 / duration / 1000) : 0
     }
 }

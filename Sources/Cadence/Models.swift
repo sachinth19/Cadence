@@ -257,6 +257,7 @@ enum SidebarItem: Hashable {
     case artists
     case favorites
     case yearInMusic
+    case radio
     case playlist(UUID)
     case smartPlaylist(UUID)
     case folder(UUID)

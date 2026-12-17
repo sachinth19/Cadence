@@ -6,6 +6,7 @@ struct ContentView: View {
     @Environment(Player.self) private var player
     @Environment(UIState.self) private var ui
     @Environment(Updater.self) private var updater
+    @Environment(Radio.self) private var radio
     @State private var search = ""
     @State private var showOptions = false
     @Environment(\.openWindow) private var openWindow
@@ -56,7 +57,9 @@ struct ContentView: View {
                     detail
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                         .background(pal.background ?? .clear)
-                    if !pal.isRetro { ModernPlayerBar() }
+                    if !pal.isRetro {
+                        if radio.isActive { RadioPlayerBar() } else { ModernPlayerBar() }
+                    }
                 }
             }
             .inspector(isPresented: $ui.showQueue) {
@@ -131,6 +134,8 @@ struct ContentView: View {
             )
         case .yearInMusic:
             YearInMusicView()
+        case .radio:
+            RadioView()
         case .recentlyPlayed:
             SmartListView(
                 title: "Recently Played", subtitle: "Your last 100 songs, newest first.",
@@ -196,6 +201,7 @@ struct Sidebar: View {
                 Label("Albums", systemImage: "square.stack").tag(SidebarItem.albums)
                 Label("Artists", systemImage: "music.mic").tag(SidebarItem.artists)
                 Label("Favourites", systemImage: "heart").tag(SidebarItem.favorites)
+                Label("Radio", systemImage: "dot.radiowaves.left.and.right").tag(SidebarItem.radio)
                 Label("Recently Played", systemImage: "clock").tag(SidebarItem.recentlyPlayed)
                 Label("Most Played", systemImage: "flame").tag(SidebarItem.mostPlayed)
                 Label("Least Played", systemImage: "tortoise").tag(SidebarItem.leastPlayed)

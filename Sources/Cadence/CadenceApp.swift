@@ -28,12 +28,24 @@ struct CadenceApp: App {
     @State private var player: Player
     @State private var ui: UIState
     @State private var updater = Updater()
+    @State private var lyrics: LyricsStore
+    @State private var radio: Radio
 
     init() {
         _ui = State(initialValue: UIState())
         let eq = Equalizer()
         _equalizer = State(initialValue: eq)
-        _player = State(initialValue: Player(equalizer: eq))
+        let player = Player(equalizer: eq)
+        let lyrics = LyricsStore()
+        let radio = Radio()
+        // Radio and music take turns; lyrics follow the current song.
+        player.radio = radio
+        radio.setVolume(player.volume)
+        radio.onStart = { [weak player] in player?.pauseForRadio() }
+        player.onCurrentChanged = { [weak lyrics] track in lyrics?.show(track) }
+        _player = State(initialValue: player)
+        _lyrics = State(initialValue: lyrics)
+        _radio = State(initialValue: radio)
         // Lets `swift run` behave like a normal app (Dock icon, key window).
         NSApplication.shared.setActivationPolicy(.regular)
     }
@@ -46,6 +58,8 @@ struct CadenceApp: App {
                 .environment(equalizer)
                 .environment(ui)
                 .environment(updater)
+                .environment(lyrics)
+                .environment(radio)
                 .onAppear {
                     updater.appLaunched()
                     player.onTrackPlayed = { [library] id in library.markPlayed(id) }
@@ -78,6 +92,8 @@ struct CadenceApp: App {
                 .environment(updater)
                 .environment(player)
                 .environment(library)
+                .environment(lyrics)
+                .environment(radio)
         }
 
         Window("Now Playing", id: "nowplaying") {
@@ -85,8 +101,26 @@ struct CadenceApp: App {
                 .environment(library)
                 .environment(player)
                 .environment(ui)
+                .environment(lyrics)
+                .environment(radio)
         }
         .defaultSize(width: 860, height: 660)
+
+        Window("Lyrics", id: "lyrics") {
+            LyricsWindowView()
+                .environment(player)
+                .environment(ui)
+                .environment(lyrics)
+        }
+        .defaultSize(width: 900, height: 700)
+
+        Window("Sound Details", id: "sounddetails") {
+            SoundDetailsView()
+                .environment(player)
+                .environment(equalizer)
+                .environment(radio)
+        }
+        .defaultSize(width: 460, height: 620)
 
         Window("Equalizer", id: "equalizer") {
             EqualizerView()
@@ -100,6 +134,8 @@ struct CadenceApp: App {
                 .environment(library)
                 .environment(player)
                 .environment(ui)
+                .environment(lyrics)
+                .environment(radio)
                 .themed(ui.theme, accent: ui.accentChoice.color)
                 .floatingWindow()
                 .tracksWindowVisibility()
@@ -113,6 +149,8 @@ struct CadenceApp: App {
                 .environment(player)
                 .environment(equalizer)
                 .environment(ui)
+                .environment(lyrics)
+                .environment(radio)
         } label: {
             Label("Cadence", systemImage: "recordingtape")
         }
@@ -161,6 +199,15 @@ struct CadenceCommands: Commands {
                 .keyboardShortcut("m", modifiers: [.command, .shift])
             Button("Now Playing") { openWindow(id: "nowplaying") }
                 .keyboardShortcut("p", modifiers: [.command, .option])
+            Button("Lyrics") { openWindow(id: "lyrics") }
+                .keyboardShortcut("l", modifiers: [.command, .option])
+            Button("Sound Details") { openWindow(id: "sounddetails") }
+                .keyboardShortcut("d", modifiers: [.command, .option])
+            Button("Radio") {
+                openWindow(id: "main")
+                ui.selection = .radio
+            }
+            .keyboardShortcut("r", modifiers: [.command, .shift])
             Divider()
         }
 

@@ -7,6 +7,7 @@ struct ModernPlayerBar: View {
     @Environment(Player.self) private var player
     @Environment(Equalizer.self) private var equalizer
     @Environment(UIState.self) private var ui
+    @Environment(LyricsStore.self) private var lyrics
     @Environment(\.palette) private var pal
     @Environment(\.openWindow) private var openWindow
 
@@ -22,10 +23,20 @@ struct ModernPlayerBar: View {
                             .lineLimit(1)
                         if let track = player.current { FavoriteButton(trackID: track.id) }
                     }
-                    Text(player.current.map { "\($0.artist) — \($0.album)" } ?? " ")
-                        .font(.subheadline)
-                        .foregroundStyle(pal.secondaryText)
-                        .lineLimit(1)
+                    // The line being sung, when the song has synced lyrics.
+                    if let line = lyrics.line(at: player.currentTime) {
+                        Text("♪ " + line)
+                            .font(.subheadline)
+                            .foregroundStyle(pal.accent)
+                            .lineLimit(1)
+                            .help(player.current.map { "\($0.artist) — \($0.album)" } ?? "")
+                            .onTapGesture { openWindow(id: "lyrics") }
+                    } else {
+                        Text(player.current.map { "\($0.artist) — \($0.album)" } ?? " ")
+                            .font(.subheadline)
+                            .foregroundStyle(pal.secondaryText)
+                            .lineLimit(1)
+                    }
                 }
             }
             .frame(width: 260, alignment: .leading)

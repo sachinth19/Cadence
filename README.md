@@ -22,7 +22,9 @@
 - Crossfade, Even Volume, limiter, balance
 - Hi-Res output: matches your Mac's sample rate to each song, with an optional bit-perfect mode
 - Playback speed, sleep timer, A-B repeat, bookmarks, 10-second skip
-- Turntable Now Playing window with synced lyrics (.lrc or embedded)
+- Internet radio: Indian languages and the world, with favourites and live song titles
+- Synced lyrics from .lrc files, tags or LRCLIB, word by word, full screen
+- Turntable Now Playing window, Sound Details, Skip Silence
 - Live spectrum and wave visualizers
 - Themes: Retro Deck, Pitch Black, Normal, Synthwave, Terminal, Paper; custom accent colours
 - Edit song details, share cards, backup and restore
@@ -59,6 +61,9 @@ open build/Cadence.app
 | Add bookmark | <kbd>⌘</kbd><kbd>D</kbd> |
 | Mini player | <kbd>⇧</kbd><kbd>⌘</kbd><kbd>M</kbd> |
 | Now Playing | <kbd>⌥</kbd><kbd>⌘</kbd><kbd>P</kbd> |
+| Lyrics | <kbd>⌥</kbd><kbd>⌘</kbd><kbd>L</kbd> |
+| Radio | <kbd>⇧</kbd><kbd>⌘</kbd><kbd>R</kbd> |
+| Sound Details | <kbd>⌥</kbd><kbd>⌘</kbd><kbd>D</kbd> |
 | Favourite | <kbd>⌘</kbd><kbd>L</kbd> |
 | Edit details | <kbd>⌘</kbd><kbd>I</kbd> |
 | Volume | <kbd>⌘</kbd><kbd>↑</kbd> / <kbd>⌘</kbd><kbd>↓</kbd> |

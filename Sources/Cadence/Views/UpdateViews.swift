@@ -176,6 +176,8 @@ struct SettingsView: View {
 
 struct PlaybackSettingsView: View {
     @Environment(Player.self) private var player
+    @Environment(LyricsStore.self) private var lyrics
+    @Environment(\.openWindow) private var openWindow
 
     var body: some View {
         Form {
@@ -199,8 +201,24 @@ struct PlaybackSettingsView: View {
                     isOn: Binding(get: { player.evenVolume }, set: { player.setEvenVolume($0) })
                 )
                 .disabled(player.bitPerfect)
+                Toggle(
+                    "Skip silence at the start and end of songs",
+                    isOn: Binding(get: { player.skipSilence }, set: { player.setSkipSilence($0) })
+                )
             } footer: {
                 Text("Even Volume measures each song the first time it plays and brings it to a similar level.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+
+            Section {
+                Toggle(
+                    "Look up missing lyrics on LRCLIB",
+                    isOn: Binding(get: { lyrics.searchOnline }, set: { lyrics.setSearchOnline($0) })
+                )
+            } header: {
+                Text("Lyrics")
+            } footer: {
+                Text("Only the song's title and artist are sent. Lyrics that are found are saved, so each song is looked up once.")
                     .font(.caption).foregroundStyle(.secondary)
             }
 
@@ -213,6 +231,7 @@ struct PlaybackSettingsView: View {
                     "Bit-Perfect",
                     isOn: Binding(get: { player.bitPerfect }, set: { player.setBitPerfect($0) })
                 )
+                Button("Sound Details…") { openWindow(id: "sounddetails") }
             } header: {
                 Text("Hi-Res Output")
             } footer: {
@@ -267,9 +286,22 @@ struct UpdatesSettingsView: View {
             }
             Section {
                 Toggle(
-                    "Check for updates when Cadence opens",
+                    "Check for updates automatically",
                     isOn: Binding(get: { updater.automaticChecks }, set: { updater.setAutomaticChecks($0) })
                 )
+                Toggle(
+                    "Download and install updates automatically",
+                    isOn: Binding(get: { updater.autoInstall }, set: { updater.setAutoInstall($0) })
+                )
+                .disabled(!updater.automaticChecks)
+                if let ready = updater.readyToInstall {
+                    HStack {
+                        Text("Cadence \(ready.version) is downloaded and will be installed when you quit.")
+                            .font(.callout)
+                        Spacer()
+                        Button("Restart Now") { updater.restartToUpdate() }
+                    }
+                }
                 HStack {
                     Button("Check Now") {
                         openWindow(id: "main")
@@ -286,7 +318,7 @@ struct UpdatesSettingsView: View {
                     if updater.phase == .checking { ProgressView().controlSize(.small) }
                 }
             } footer: {
-                Text("Updates come from Cadence's releases on GitHub. \"Remind Me Later\" waits for 5 launches before asking again.")
+                Text("Cadence checks GitHub when it opens and once a day while it's open. With automatic installs on, a new version downloads quietly and replaces this one when you quit. \"Remind Me Later\" waits for 5 launches before asking again.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }

@@ -749,7 +749,7 @@ struct LibraryBackup: Codable {
 
     static let settingPrefixes = [
         "eq.", "theme", "accent", "artworkBackground", "showVisualizer", "waveVisualizer",
-        "volume", "rate", "balance", "limiter", "shuffle", "repeat", "playback.",
+        "volume", "rate", "balance", "limiter", "shuffle", "repeat", "playback.", "radio.", "lyrics.",
     ]
 
     @MainActor
